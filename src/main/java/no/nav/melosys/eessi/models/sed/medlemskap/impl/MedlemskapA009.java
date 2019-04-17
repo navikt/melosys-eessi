@@ -5,7 +5,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import no.nav.melosys.eessi.models.sed.medlemskap.Medlemskap;
 import no.nav.melosys.eessi.models.sed.nav.Utsendingsland;
-import no.nav.melosys.eessi.models.sed.nav.Vedtak;
+import no.nav.melosys.eessi.models.sed.nav.VedtakA009;
 
 @EqualsAndHashCode(callSuper = false)
 @SuppressWarnings("unused")
@@ -17,5 +17,5 @@ public class MedlemskapA009 extends Medlemskap {
 
     private Utsendingsland andreland;
 
-    private Vedtak vedtak;
+    private VedtakA009 vedtak;
 }
