@@ -7,7 +7,7 @@ import lombok.Data;
 @Data
 public class ArbeidIFlereLand {
 
-    private String bostedsland;
+    private Bosted bosted;
 
     private Yrkesaktivitet yrkesaktivitet;
 }
