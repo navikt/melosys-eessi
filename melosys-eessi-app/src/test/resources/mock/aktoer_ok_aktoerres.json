@@ -1,0 +1,32 @@
+{
+  "06838010049": {
+    "identer": [
+      {
+        "ident": "1000004898100",
+        "identgruppe": "AktoerId",
+        "gjeldende": false
+      },
+      {
+        "ident": "1000004898101",
+        "identgruppe": "AktoerId",
+        "gjeldende": false
+      },
+      {
+        "ident": "06838010049",
+        "identgruppe": "NorskIdent",
+        "gjeldende": true
+      },
+      {
+        "ident": "1000004898116",
+        "identgruppe": "AktoerId",
+        "gjeldende": true
+      },
+      {
+        "ident": "1000004898102",
+        "identgruppe": "AktoerId",
+        "gjeldende": false
+      }
+    ],
+    "feilmelding": null
+  }
+}
