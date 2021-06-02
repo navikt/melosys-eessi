@@ -10,4 +10,6 @@ public class Sak {
     private X001Anmodning anmodning;
 
     private Kontekst kontekst;
+
+    private X006Fjerninstitusjon fjerninstitusjon;
 }
