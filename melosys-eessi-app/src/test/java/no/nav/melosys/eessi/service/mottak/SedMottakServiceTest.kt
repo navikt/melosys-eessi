@@ -13,6 +13,9 @@ import no.nav.melosys.eessi.integration.oppgave.HentOppgaveDto
 import no.nav.melosys.eessi.kafka.consumers.SedHendelse
 import no.nav.melosys.eessi.metrikker.SedMetrikker
 import no.nav.melosys.eessi.models.*
+import no.nav.melosys.eessi.models.buc.BUC
+import no.nav.melosys.eessi.models.buc.Organisation
+import no.nav.melosys.eessi.models.buc.Participant
 import no.nav.melosys.eessi.models.sed.SED
 import no.nav.melosys.eessi.models.sed.medlemskap.impl.MedlemskapA003
 import no.nav.melosys.eessi.models.sed.medlemskap.impl.MedlemskapA009
@@ -86,7 +89,7 @@ class SedMottakServiceTest {
             bucIdentifisertService,
             saksrelasjonService,
             sedLagerService,
-            "1",
+            RINA_INSTITUSJON_ID,
         )
         val rinasakKobling = FagsakRinasakKobling(rinaSaksnummer = "test", gsakSaksnummer = 111111111, bucType = BucType.LA_BUC_02)
         every { saksrelasjonService.finnVedRinaSaksnummer(any()) } returns Optional.of(rinasakKobling)
@@ -264,6 +267,48 @@ class SedMottakServiceTest {
         shouldThrow<IllegalStateException> {
             sedMottakService.behandleSedMottakHendelse(sedMottattHendelse)
         }.message shouldBe "Mottatt SED 555554444 av type X001 har ikke tilhørende A sed behandlet"
+    }
+
+    @Test
+    fun `behandle SED - X006 uten A-SED eller H-SED når Norge er sakseier kaster ikke exception`() {
+        val sedHendelse = sedHendelseMedBruker().apply { sedType = "X006" }
+        val sedMottattHendelse = SedMottattHendelse.builder().sedHendelse(sedHendelse).build()
+
+        every { euxService.hentBuc(RINA_SAKSNUMMER) } returns bucMedSakseier(RINA_INSTITUSJON_ID)
+        every { sedMottattHendelseRepository.findAllByRinaSaksnummerSortedByMottattDatoDesc(any()) } returns emptyList()
+        every { sedMottattHendelseRepository.save(any<SedMottattHendelse>()) } returnsArgument 0
+
+        shouldNotThrow<IllegalStateException> {
+            sedMottakService.behandleSedMottakHendelse(sedMottattHendelse)
+        }
+
+        verify { sedMottattHendelseRepository.save(sedMottattHendelse) }
+    }
+
+    @Test
+    fun `behandle SED - X006 uten A-SED eller H-SED når annet land er sakseier kaster exception`() {
+        val sedHendelse = sedHendelseMedBruker().apply { sedType = "X006" }
+        val sedMottattHendelse = SedMottattHendelse.builder().sedHendelse(sedHendelse).build()
+
+        every { euxService.hentBuc(RINA_SAKSNUMMER) } returns bucMedSakseier("DE:12345")
+        every { sedMottattHendelseRepository.findAllByRinaSaksnummerSortedByMottattDatoDesc(any()) } returns emptyList()
+
+        shouldThrow<IllegalStateException> {
+            sedMottakService.behandleSedMottakHendelse(sedMottattHendelse)
+        }.message shouldBe "Mottatt SED 555554444 av type X006 har ikke tilhørende A sed behandlet"
+    }
+
+    @Test
+    fun `behandle SED - X008 uten A-SED eller H-SED når Norge er sakseier kaster exception`() {
+        val sedHendelse = sedHendelseMedBruker().apply { sedType = "X008" }
+        val sedMottattHendelse = SedMottattHendelse.builder().sedHendelse(sedHendelse).build()
+
+        every { euxService.hentBuc(RINA_SAKSNUMMER) } returns bucMedSakseier(RINA_INSTITUSJON_ID)
+        every { sedMottattHendelseRepository.findAllByRinaSaksnummerSortedByMottattDatoDesc(any()) } returns emptyList()
+
+        shouldThrow<IllegalStateException> {
+            sedMottakService.behandleSedMottakHendelse(sedMottattHendelse)
+        }.message shouldBe "Mottatt SED 555554444 av type X008 har ikke tilhørende A sed behandlet"
     }
 
     @Test
@@ -649,6 +694,15 @@ class SedMottakServiceTest {
         sektorKode = "LA"
     }
 
+    private fun bucMedSakseier(institusjonId: String) = BUC(
+        participants = listOf(
+            Participant(
+                role = Participant.ParticipantRole.SAKSEIER,
+                organisation = Organisation(id = institusjonId)
+            )
+        )
+    )
+
     private fun sedHendelseUtenAvsenderOgMottakerDetaljer() = SedHendelse().apply {
         id = 0
         sedId = "10977943_389501f50fba4af7a4228fa41b8ee71d_1"
@@ -669,5 +723,6 @@ class SedMottakServiceTest {
         private const val IDENT = "1122334455"
         private const val SED_ID = "555554444"
         private const val RINA_SAKSNUMMER = "12313213"
+        private const val RINA_INSTITUSJON_ID = "1"
     }
 }

@@ -144,16 +144,16 @@ class SedMottakService(
 
         log.info("X-SED ${sedHendelse.sedId} av type ${sedHendelse.sedType} trenger kontroll, sjekker om tilhørende A-SED/H-SED finnes for rinaSakId ${sedHendelse.rinaSakId}")
 
-        if (sedHendelse.sedType == SedType.X007.name) {
+        if (sedHendelse.sedType in X_SEDER_UNNTATT_NÅR_NORGE_ER_SAKSEIER) {
             val buc = euxService.hentBuc(sedHendelse.rinaSakId)
 
-            val sedTypeErX007OgNorgeErSakseier = buc.participants.any { p ->
+            val norgeErSakseier = buc.participants.any { p ->
                 p.role == Participant.ParticipantRole.SAKSEIER
                     && p.organisation!!.id == rinaInstitusjonsId
             }
 
-            if (sedTypeErX007OgNorgeErSakseier) {
-                log.info("X007 ${sedHendelse.sedId}: Norge er sakseier, hopper over A-SED/H-SED-sjekk")
+            if (norgeErSakseier) {
+                log.info("${sedHendelse.sedType} ${sedHendelse.sedId}: Norge er sakseier, hopper over A-SED/H-SED-sjekk")
                 return false
             }
         }
@@ -294,4 +294,9 @@ class SedMottakService(
 
     private fun harEksisterendeSaksRelasjon(rinaSakId: String): Boolean =
         saksrelasjonService.finnVedRinaSaksnummer(rinaSakId).isPresent()
+
+    companion object {
+        // Når Norge er sakseier har Norge sendt A-SEDen selv, og den finnes derfor ikke i sed_mottatt_hendelse
+        private val X_SEDER_UNNTATT_NÅR_NORGE_ER_SAKSEIER = setOf(SedType.X006.name, SedType.X007.name)
+    }
 }
