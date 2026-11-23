@@ -317,7 +317,7 @@ class BUCTest {
 
     @Test
     fun kanIkkeLukkesAutomatisk_LABUC02_A003MedStatusTom() {
-        val a003Tom = createDocument(SedType.A003, SedStatus.TOM, 61, "OUT")
+        val a003Tom = createDocument(SedType.A003, SedStatus.TOM, 61, "OUT").apply { status = "empty" }
 
         laBuc02(a003Tom).kanLukkesAutomatisk() shouldBe false
     }
@@ -393,7 +393,7 @@ class BUCTest {
     fun kanLukkesAutomatisk_LABUC02_MottattSedMedStatusTomIgnoreres() {
         laBuc02(
             sendtA003(61),
-            createDocument(SedType.A004, SedStatus.TOM, 10, "IN")
+            createDocument(SedType.A004, SedStatus.TOM, 10, "IN").apply { status = "empty" }
         ).kanLukkesAutomatisk() shouldBe true
     }
 
@@ -403,9 +403,12 @@ class BUCTest {
         documents = documents.toList()
     )
 
-    private fun sendtA003(dagerSiden: Long) = createDocument(SedType.A003, SedStatus.SENDT, dagerSiden, "OUT")
+    // RINA sender status med små bokstaver på dokumentnivå ("sent", "received", "empty")
+    private fun sendtA003(dagerSiden: Long) =
+        createDocument(SedType.A003, SedStatus.SENDT, dagerSiden, "OUT").apply { status = "sent" }
 
-    private fun mottatt(sedType: SedType, dagerSiden: Long) = createDocument(sedType, SedStatus.MOTTATT, dagerSiden, "IN")
+    private fun mottatt(sedType: SedType, dagerSiden: Long) =
+        createDocument(sedType, SedStatus.MOTTATT, dagerSiden, "IN").apply { status = "received" }
 
     private fun createDocument(sedType: SedType, sedStatus: SedStatus, days: Long, direction: String) = Document(
         type = sedType.name,

@@ -79,7 +79,9 @@ data class BUC(
         BucType.LA_BUC_02 -> {
             val mottatteSedSomTillaterLukking = setOf(SedType.A012, SedType.X007, SedType.X009)
 
-            val sendtA003 = finnDokumentVedTypeOgStatus(SedType.A003, SedStatus.SENDT)
+            val sendtA003 = documents
+                .filter { it.type == SedType.A003.name }
+                .firstOrNull { SedStatus.SENDT.engelskStatus.equals(it.status, ignoreCase = true) }
             if (sendtA003 == null || !sendtA003.erAntallDagerSidenOppdatering(60)) return false
 
             val mottatteEtterA003 = documents
