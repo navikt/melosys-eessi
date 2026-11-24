@@ -7,6 +7,7 @@ import java.util.Optional;
 
 public class SafJournalpost {
     private List<Tilleggsopplysning> tilleggsopplysninger = new ArrayList<>();
+    private String journalstatus;
 
     public Optional<String> hentRinaSakId() {
         return tilleggsopplysninger.stream().filter(t -> "rinaSakId".equals(t.getNokkel())).map(Tilleggsopplysning::getVerdi).findFirst();
@@ -26,6 +27,16 @@ public class SafJournalpost {
         this.tilleggsopplysninger = tilleggsopplysninger;
     }
 
+    @java.lang.SuppressWarnings("all")
+    public String getJournalstatus() {
+        return this.journalstatus;
+    }
+
+    @java.lang.SuppressWarnings("all")
+    public void setJournalstatus(final String journalstatus) {
+        this.journalstatus = journalstatus;
+    }
+
     @java.lang.Override
     @java.lang.SuppressWarnings("all")
     public boolean equals(final java.lang.Object o) {
@@ -37,7 +48,7 @@ public class SafJournalpost {
         final java.lang.Object other$tilleggsopplysninger = other.getTilleggsopplysninger();
         if (this$tilleggsopplysninger == null ? other$tilleggsopplysninger != null : !this$tilleggsopplysninger.equals(other$tilleggsopplysninger))
             return false;
-        return true;
+        return java.util.Objects.equals(this.journalstatus, other.journalstatus);
     }
 
     @java.lang.SuppressWarnings("all")
@@ -52,12 +63,13 @@ public class SafJournalpost {
         int result = 1;
         final java.lang.Object $tilleggsopplysninger = this.getTilleggsopplysninger();
         result = result * PRIME + ($tilleggsopplysninger == null ? 43 : $tilleggsopplysninger.hashCode());
+        result = result * PRIME + (this.journalstatus == null ? 43 : this.journalstatus.hashCode());
         return result;
     }
 
     @java.lang.Override
     @java.lang.SuppressWarnings("all")
     public java.lang.String toString() {
-        return "SafJournalpost(tilleggsopplysninger=" + this.getTilleggsopplysninger() + ")";
+        return "SafJournalpost(tilleggsopplysninger=" + this.getTilleggsopplysninger() + ", journalstatus=" + this.getJournalstatus() + ")";
     }
 }

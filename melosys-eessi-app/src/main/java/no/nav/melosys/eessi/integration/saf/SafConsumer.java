@@ -6,6 +6,7 @@ import java.util.Optional;
 import no.nav.melosys.eessi.integration.RestConsumer;
 import no.nav.melosys.eessi.integration.common.graphql.request.GraphQLRequest;
 import no.nav.melosys.eessi.integration.common.graphql.response.GraphQLResponse;
+import no.nav.melosys.eessi.integration.saf.dto.SafJournalpost;
 import no.nav.melosys.eessi.integration.saf.dto.SafResponse;
 import no.nav.melosys.eessi.integration.saf.dto.Variantformat;
 import no.nav.melosys.eessi.models.exception.IntegrationException;
@@ -21,13 +22,22 @@ public class SafConsumer implements RestConsumer {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SafConsumer.class);
     private final WebClient webClient;
     private static final String QUERY = "{query: journalpost(journalpostId: \"%s\") {tilleggsopplysninger{nokkel verdi}}}";
+    private static final String JOURNALSTATUS_QUERY = "{query: journalpost(journalpostId: \"%s\") {journalstatus}}";
 
     public SafConsumer(WebClient webClient) {
         this.webClient = webClient;
     }
 
     public Optional<String> hentRinasakForJournalpost(String journalpostID) {
-        Mono<GraphQLResponse<SafResponse>> responseMono = webClient.post().uri("/graphql").bodyValue(new GraphQLRequest(String.format(QUERY, journalpostID), null)).retrieve().bodyToMono(new ParameterizedTypeReference<>() {
+        return hentJournalpost(QUERY, journalpostID).flatMap(SafJournalpost::hentRinaSakId);
+    }
+
+    public Optional<String> hentJournalstatus(String journalpostID) {
+        return hentJournalpost(JOURNALSTATUS_QUERY, journalpostID).map(SafJournalpost::getJournalstatus);
+    }
+
+    private Optional<SafJournalpost> hentJournalpost(String query, String journalpostID) {
+        Mono<GraphQLResponse<SafResponse>> responseMono = webClient.post().uri("/graphql").bodyValue(new GraphQLRequest(String.format(query, journalpostID), null)).retrieve().bodyToMono(new ParameterizedTypeReference<>() {
         });
         GraphQLResponse<SafResponse> response = responseMono.block();
         if (response == null) {
@@ -36,7 +46,7 @@ public class SafConsumer implements RestConsumer {
         } else if (response.harFeil()) {
             throw new IntegrationException("Feil ved integrasjon mot saf. Feilmeldinger: " + response.lagErrorString());
         }
-        return response.getData().getQuery().hentRinaSakId();
+        return Optional.ofNullable(response.getData().getQuery());
     }
 
     public byte[] hentDokument(String journalpostId, String dokumentId) {

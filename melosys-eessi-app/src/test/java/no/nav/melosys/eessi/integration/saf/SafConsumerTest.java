@@ -72,6 +72,18 @@ class SafConsumerTest {
     }
 
     @Test
+    void hentJournalstatus_ingenFeil_returnererJournalstatus() throws Exception {
+        mockServer.enqueue(
+            new MockResponse()
+                .setBody("{\"data\":{\"query\":{\"journalstatus\":\"MOTTATT\"}}}")
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+        );
+
+        assertThat(safConsumer.hentJournalstatus(JOURNALPOST_ID)).contains("MOTTATT");
+        assertThat(mockServer.takeRequest().getBody().readUtf8()).contains("journalstatus").contains(JOURNALPOST_ID);
+    }
+
+    @Test
     void hentDokument_dokumentFinnes_returnererPDF() {
         mockServer.enqueue(
             new MockResponse()

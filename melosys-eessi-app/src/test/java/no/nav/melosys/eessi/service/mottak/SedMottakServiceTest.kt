@@ -10,9 +10,11 @@ import no.nav.melosys.eessi.identifisering.BucIdentifisertService
 import no.nav.melosys.eessi.identifisering.PersonIdentifisering
 import no.nav.melosys.eessi.integration.PersonFasade
 import no.nav.melosys.eessi.integration.oppgave.HentOppgaveDto
+import no.nav.melosys.eessi.integration.saf.SafConsumer
 import no.nav.melosys.eessi.kafka.consumers.SedHendelse
 import no.nav.melosys.eessi.metrikker.SedMetrikker
 import no.nav.melosys.eessi.models.*
+import no.nav.melosys.eessi.models.exception.NotFoundException
 import no.nav.melosys.eessi.models.buc.BUC
 import no.nav.melosys.eessi.models.buc.Organisation
 import no.nav.melosys.eessi.models.buc.Participant
@@ -56,6 +58,9 @@ class SedMottakServiceTest {
     @MockK(relaxed = true)
     private lateinit var bucIdentifiseringOppgRepository: BucIdentifiseringOppgRepository
 
+    @MockK
+    private lateinit var safConsumer: SafConsumer
+
     @MockK(relaxed = true)
     private lateinit var bucIdentifisertService: BucIdentifisertService
 
@@ -78,17 +83,22 @@ class SedMottakServiceTest {
     fun setup() {
         sedMottakService = SedMottakService(
             euxService,
-            personFasade,
-            opprettInngaaendeJournalpostService,
-            oppgaveService,
             sedMottattHendelseRepository,
-            bucIdentifiseringOppgRepository,
             journalpostSedKoblingService,
             sedMetrikker,
             personIdentifisering,
             bucIdentifisertService,
             saksrelasjonService,
             sedLagerService,
+            IdentifiseringsoppgaveService(
+                euxService,
+                personFasade,
+                opprettInngaaendeJournalpostService,
+                oppgaveService,
+                sedMottattHendelseRepository,
+                bucIdentifiseringOppgRepository,
+                safConsumer
+            ),
             RINA_INSTITUSJON_ID,
         )
         val rinasakKobling = FagsakRinasakKobling(rinaSaksnummer = "test", gsakSaksnummer = 111111111, bucType = BucType.LA_BUC_02)
@@ -178,6 +188,27 @@ class SedMottakServiceTest {
         verify { opprettInngaaendeJournalpostService wasNot Called }
         verify { oppgaveService wasNot Called }
         verify { bucIdentifisertService wasNot Called }
+    }
+
+    @Test
+    fun `behandleSed slaar ikke opp flere oppgaver etter foerste aapne`() {
+        every { bucIdentifiseringOppgRepository.findByRinaSaksnummer(RINA_SAKSNUMMER) } returns mutableSetOf(
+            BucIdentifiseringOppg(1L, RINA_SAKSNUMMER, "1111", 1),
+            BucIdentifiseringOppg(2L, RINA_SAKSNUMMER, "2222", 1)
+        )
+        every { oppgaveService.hentOppgave("1111") } returns HentOppgaveDto().apply { status = "OPPRETTET" }
+        every { euxService.hentSedMedRetry(any(), any()) } returns opprettSED()
+        every { sedMottattHendelseRepository.save(any<SedMottattHendelse>()) } returnsArgument 0
+        every { personIdentifisering.identifiserPerson(any(), any()) } returns Optional.empty()
+        val sedMottattHendelse = SedMottattHendelse.builder().sedHendelse(sedHendelseUtenBruker()).build()
+
+
+        sedMottakService.behandleSedMottakHendelse(sedMottattHendelse)
+
+
+        verify { oppgaveService.hentOppgave("1111") }
+        verify(exactly = 0) { oppgaveService.hentOppgave("2222") }
+        verify(exactly = 0) { oppgaveService.opprettOppgaveTilIdOgFordeling(any(), any(), any(), any()) }
     }
 
     @Test
@@ -716,6 +747,27 @@ class SedMottakServiceTest {
         rinaDokumentId = "389501f50fba4af7a4228fa41b8ee71d"
         rinaDokumentVersjon = "1"
         sedType = "X005"
+    }
+
+    @Test
+    fun `behandleSed oppgave som ikke finnes i Oppgave velter ikke mottak men oppretter ny oppgave`() {
+        every { bucIdentifiseringOppgRepository.findByRinaSaksnummer(RINA_SAKSNUMMER) } returns
+            mutableSetOf(BucIdentifiseringOppg(1L, RINA_SAKSNUMMER, "9999", 1))
+        every { oppgaveService.hentOppgave("9999") } throws NotFoundException("Fant ikke oppgave med id 9999 i Oppgave.")
+        every { euxService.hentSedMedRetry(any(), any()) } returns opprettSED()
+        every { sedMottattHendelseRepository.save(any<SedMottattHendelse>()) } returnsArgument 0
+        every { personIdentifisering.identifiserPerson(any(), any()) } returns Optional.empty()
+        every { opprettInngaaendeJournalpostService.arkiverInngaaendeSedUtenBruker(any(), any(), any()) } returns "JP-1"
+        every { personFasade.opprettLenkeForRekvirering(any()) } returns "http://lenke.no"
+        every { oppgaveService.opprettOppgaveTilIdOgFordeling(any(), any(), any(), any()) } returns "OPPG-NY"
+        every { bucIdentifiseringOppgRepository.save(any()) } returnsArgument 0
+        val sedMottattHendelse = SedMottattHendelse.builder().sedHendelse(sedHendelseUtenBruker()).build()
+
+        shouldNotThrow<Exception> {
+            sedMottakService.behandleSedMottakHendelse(sedMottattHendelse)
+        }
+
+        verify { oppgaveService.opprettOppgaveTilIdOgFordeling(any(), any(), any(), any()) }
     }
 
 

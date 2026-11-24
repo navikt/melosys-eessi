@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.Optional;
 
 import no.nav.melosys.eessi.models.exception.IntegrationException;
+import no.nav.melosys.eessi.models.exception.NotFoundException;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -66,6 +69,29 @@ class OppgaveConsumerTest {
         assertOppgaveFelter(oppgave);
         var request = mockWebServer.takeRequest();
         assertThat(request).extracting(RecordedRequest::getPath, RecordedRequest::getMethod).containsExactly("/oppgaver/" + OPPGAVE_ID, "GET");
+    }
+
+    @Test
+    void hentOppgave_404MedBody_kasterNotFoundException() throws InterruptedException {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(404).setBody("{\"feilmelding\":\"Fant ikke oppgave\"}").addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+        assertThatThrownBy(() -> oppgaveConsumer.hentOppgave(OPPGAVE_ID)).isInstanceOf(NotFoundException.class);
+        mockWebServer.takeRequest();
+    }
+
+    @Test
+    void hentOppgave_404UtenBody_kasterNotFoundException() throws InterruptedException {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(404));
+        assertThatThrownBy(() -> oppgaveConsumer.hentOppgave(OPPGAVE_ID)).isInstanceOf(NotFoundException.class);
+        mockWebServer.takeRequest();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {403, 500})
+    void hentOppgave_andreFeil_kasterIntegrationException(int statuskode) throws InterruptedException {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(statuskode).setBody("{\"feilmelding\":\"Feil\"}").addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+        assertThatThrownBy(() -> oppgaveConsumer.hentOppgave(OPPGAVE_ID))
+            .isInstanceOf(IntegrationException.class);
+        mockWebServer.takeRequest();
     }
 
     @Test
