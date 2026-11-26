@@ -76,25 +76,7 @@ data class BUC(
             harMotattX012 && harSentX013 && harSentA008 && kanOppretteEllerOppdatereSed(SedType.X001)
         }
 
-        BucType.LA_BUC_02 -> {
-            val mottatteSedSomTillaterLukking = setOf(SedType.A012, SedType.X007, SedType.X009)
-
-            val sendtA003 = documents
-                .filter { it.type == SedType.A003.name }
-                .firstOrNull { SedStatus.SENDT.engelskStatus.equals(it.status, ignoreCase = true) }
-            val a003Dato = sendtA003?.lastUpdate
-            if (a003Dato == null || !sendtA003.erAntallDagerSidenOppdatering(60)) return false
-
-            val mottatte = documents.filter { it.erInngående() && it.erOpprettet() && it.erIkkeX100() }
-            if (mottatte.any { it.lastUpdate == null }) return false
-
-            val mottatteEtterA003 = mottatte.filter { it.lastUpdate!!.isAfter(a003Dato) }
-
-            val bareTillatteMottatt = mottatteEtterA003.all { dok -> mottatteSedSomTillaterLukking.any { it.name == dok.type } }
-            val sisteMottatteErA012 = mottatteEtterA003.maxByOrNull { it.lastUpdate!! }?.type == SedType.A012.name
-
-            return (bareTillatteMottatt || sisteMottatteErA012) && kanOppretteEllerOppdatereSed(SedType.X001)
-        }
+        BucType.LA_BUC_02 -> kanLukkeLaBuc02()
 
         else -> kanOppretteEllerOppdatereSed(SedType.X001)
     }
@@ -112,6 +94,24 @@ data class BUC(
         .filter { it.erMotpart() }
         .map { it.organisation!!.id!! }
         .toSet()
+
+    private fun kanLukkeLaBuc02(): Boolean {
+        val sendtA003 = documents
+            .filter { it.type == SedType.A003.name }
+            .firstOrNull { SedStatus.SENDT.engelskStatus.equals(it.status, ignoreCase = true) }
+        val a003Dato = sendtA003?.lastUpdate
+        if (a003Dato == null || !sendtA003.erAntallDagerSidenOppdatering(60)) return false
+
+        val mottatte = documents.filter { it.erInngående() && it.erOpprettet() && it.erIkkeX100() }
+        if (mottatte.any { it.lastUpdate == null }) return false
+
+        val mottatteEtterA003 = mottatte.filter { it.lastUpdate!!.isAfter(a003Dato) }
+
+        val bareTillatteMottatt = mottatteEtterA003.all { dok -> TILLATTE_MOTTATTE_LA_BUC_02.any { it.name == dok.type } }
+        val sisteMottatteErA012 = mottatteEtterA003.maxByOrNull { it.lastUpdate!! }?.type == SedType.A012.name
+
+        return (bareTillatteMottatt || sisteMottatteErA012) && kanOppretteEllerOppdatereSed(SedType.X001)
+    }
 
     private fun sisteMottattLovvalgSED(): Boolean = documents
         .filter { it.erInngående() }
@@ -133,4 +133,8 @@ data class BUC(
 
     private fun harSendtSedTypeAntallDagerSiden(sedType: SedType, minstAntallDagerSidenMottatt: Long): Boolean =
         finnDokumentVedTypeOgStatus(sedType, SedStatus.SENDT)?.erAntallDagerSidenOppdatering(minstAntallDagerSidenMottatt) ?: false
+
+    companion object {
+        private val TILLATTE_MOTTATTE_LA_BUC_02 = setOf(SedType.A012, SedType.X007, SedType.X009)
+    }
 }
