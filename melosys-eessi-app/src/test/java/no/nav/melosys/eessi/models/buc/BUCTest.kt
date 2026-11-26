@@ -397,6 +397,28 @@ class BUCTest {
         ).kanLukkesAutomatisk() shouldBe true
     }
 
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_A003UtenLastUpdate() {
+        val a003 = sendtA003(61).apply { lastUpdate = null }
+
+        laBuc02(a003).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_MottattSedUtenLastUpdate() {
+        val mottattUtenDato = mottatt(SedType.A012, 10).apply { lastUpdate = null }
+
+        laBuc02(sendtA003(61), mottattUtenDato).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_A004MottattFørA003BleOppdatert() {
+        laBuc02(
+            sendtA003(61),
+            mottatt(SedType.A004, 70)
+        ).kanLukkesAutomatisk() shouldBe true
+    }
+
     private fun laBuc02(vararg documents: Document, kanOppretteX001: Boolean = true) = BUC(
         bucType = BucType.LA_BUC_02.name,
         actions = if (kanOppretteX001) listOf(Action("name", SedType.X001.name, "1", "CREATE")) else listOf(),

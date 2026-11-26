@@ -82,11 +82,13 @@ data class BUC(
             val sendtA003 = documents
                 .filter { it.type == SedType.A003.name }
                 .firstOrNull { SedStatus.SENDT.engelskStatus.equals(it.status, ignoreCase = true) }
-            if (sendtA003 == null || !sendtA003.erAntallDagerSidenOppdatering(60)) return false
+            val a003Dato = sendtA003?.lastUpdate
+            if (a003Dato == null || !sendtA003.erAntallDagerSidenOppdatering(60)) return false
 
-            val mottatteEtterA003 = documents
-                .filter { it.erInngående() && it.erOpprettet() && it.erIkkeX100() }
-                .filter { it.lastUpdate!!.isAfter(sendtA003.lastUpdate) }
+            val mottatte = documents.filter { it.erInngående() && it.erOpprettet() && it.erIkkeX100() }
+            if (mottatte.any { it.lastUpdate == null }) return false
+
+            val mottatteEtterA003 = mottatte.filter { it.lastUpdate!!.isAfter(a003Dato) }
 
             val bareTillatteMottatt = mottatteEtterA003.all { dok -> mottatteSedSomTillaterLukking.any { it.name == dok.type } }
             val sisteMottatteErA012 = mottatteEtterA003.maxByOrNull { it.lastUpdate!! }?.type == SedType.A012.name
