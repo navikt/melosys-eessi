@@ -368,7 +368,7 @@ class LukkBucServiceTest {
 
         val buc = lagBuc(BucType.LA_BUC_02, SedType.A003).let { buc ->
             buc.copy(
-                documents = buc.documents.map { it.copy(lastUpdate = ZonedDateTime.now()) },
+                documents = buc.documents.map { it.copy(lastUpdate = ZonedDateTime.now().minusDays(61)) },
                 actions = mutableListOf(
                     Action(
                         documentType = SedType.A012.name,
@@ -381,7 +381,7 @@ class LukkBucServiceTest {
         every { euxService.hentBucer(any<BucSearch>()) } returns listOf(bucInfo)
         every { euxService.finnBUC(bucInfo.id) } returns Optional.of(buc)
 
-        lukkBucService.lukkBucerAvType(BucType.LA_BUC_01)
+        lukkBucService.lukkBucerAvType(BucType.LA_BUC_02)
 
         verify { euxService.hentBucer(any<BucSearch>()) }
         verify { euxService.finnBUC(bucInfo.id) }

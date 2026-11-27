@@ -4,11 +4,14 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
+import mu.KotlinLogging
 import no.nav.melosys.eessi.controller.dto.SedStatus
 import no.nav.melosys.eessi.models.BucType
 import no.nav.melosys.eessi.models.SedType
 import java.time.ZonedDateTime
 import java.util.*
+
+private val log = KotlinLogging.logger {}
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class BUC(
@@ -100,10 +103,17 @@ data class BUC(
             .filter { it.type == SedType.A003.name }
             .firstOrNull { SedStatus.SENDT.engelskStatus.equals(it.status, ignoreCase = true) }
         val a003Dato = sendtA003?.lastUpdate
+        if (sendtA003 != null && a003Dato == null) {
+            log.warn("Lukker ikke BUC {}: sendt A003 mangler lastUpdate", id)
+            return false
+        }
         if (a003Dato == null || !sendtA003.erAntallDagerSidenOppdatering(60)) return false
 
         val mottatte = documents.filter { it.erInngående() && it.erOpprettet() && it.erIkkeX100() }
-        if (mottatte.any { it.lastUpdate == null }) return false
+        if (mottatte.any { it.lastUpdate == null }) {
+            log.warn("Lukker ikke BUC {}: mottatt SED mangler lastUpdate", id)
+            return false
+        }
 
         val mottatteEtterA003 = mottatte.filter { it.lastUpdate!!.isAfter(a003Dato) }
 

@@ -419,6 +419,30 @@ class BUCTest {
         ).kanLukkesAutomatisk() shouldBe true
     }
 
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_A003Sendt59DagerSiden() {
+        laBuc02(sendtA003(59)).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_A003Sendt60DagerSiden() {
+        laBuc02(sendtA003(60)).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_AnnenSendtSedForanA003IListen() {
+        val sendtX009 = createDocument(SedType.X009, SedStatus.SENDT, 61, "OUT").apply { status = "sent" }
+
+        laBuc02(sendtX009, sendtA003(10)).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_UtgåendeSedEtterA003HindrerIkkeLukking() {
+        val sendtH001 = createDocument(SedType.H001, SedStatus.SENDT, 10, "OUT").apply { status = "sent" }
+
+        laBuc02(sendtA003(61), sendtH001).kanLukkesAutomatisk() shouldBe true
+    }
+
     private fun laBuc02(vararg documents: Document, kanOppretteX001: Boolean = true) = BUC(
         bucType = BucType.LA_BUC_02.name,
         actions = if (kanOppretteX001) listOf(Action("name", SedType.X001.name, "1", "CREATE")) else listOf(),
