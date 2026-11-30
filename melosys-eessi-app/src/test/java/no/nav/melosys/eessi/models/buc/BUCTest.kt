@@ -295,6 +295,167 @@ class BUCTest {
         buc.hentMottakere() shouldContain "ORG1"
     }
 
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_A003SendtForEnDagSiden() {
+        laBuc02(sendtA003(1)).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_A003Sendt61DagerSidenIngenMottatt() {
+        laBuc02(sendtA003(61)).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_A003Sendt61DagerSidenUtenX001Action() {
+        laBuc02(sendtA003(61), kanOppretteX001 = false).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_IngenSendtA003() {
+        laBuc02(mottatt(SedType.A012, 10)).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_A003MedStatusTom() {
+        val a003Tom = createDocument(SedType.A003, SedStatus.TOM, 61, "OUT").apply { status = "empty" }
+
+        laBuc02(a003Tom).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_BareTillatteMottatt_SisteErIkkeA012() {
+        laBuc02(
+            sendtA003(61),
+            mottatt(SedType.X009, 30),
+            mottatt(SedType.A012, 20),
+            mottatt(SedType.X007, 10)
+        ).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_MottattA004() {
+        laBuc02(sendtA003(61), mottatt(SedType.A004, 10)).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_MottattA004_SisteErA012() {
+        laBuc02(
+            sendtA003(61),
+            mottatt(SedType.A004, 20),
+            mottatt(SedType.A012, 10)
+        ).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_MottattA004_A012_SisteErX009() {
+        laBuc02(
+            sendtA003(61),
+            mottatt(SedType.A004, 30),
+            mottatt(SedType.A012, 20),
+            mottatt(SedType.X009, 10)
+        ).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_MottattA012_SisteErA004() {
+        laBuc02(
+            sendtA003(61),
+            mottatt(SedType.A012, 20),
+            mottatt(SedType.A004, 10)
+        ).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_UkjentSed_SisteErA012() {
+        laBuc02(
+            sendtA003(61),
+            mottatt(SedType.X010, 20),
+            mottatt(SedType.A012, 10)
+        ).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_A003Sendt30DagerSiden_MottattA012() {
+        laBuc02(sendtA003(30), mottatt(SedType.A012, 1)).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_A003Sendt61DagerSiden_A012MottattIGår() {
+        laBuc02(sendtA003(61), mottatt(SedType.A012, 1)).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_MottattX100Ignoreres() {
+        laBuc02(sendtA003(61), mottatt(SedType.X100, 10)).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_MottattSedMedStatusTomIgnoreres() {
+        laBuc02(
+            sendtA003(61),
+            createDocument(SedType.A004, SedStatus.TOM, 10, "IN").apply { status = "empty" }
+        ).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_A003UtenLastUpdate() {
+        val a003 = sendtA003(61).apply { lastUpdate = null }
+
+        laBuc02(a003).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_MottattSedUtenLastUpdate() {
+        val mottattUtenDato = mottatt(SedType.A012, 10).apply { lastUpdate = null }
+
+        laBuc02(sendtA003(61), mottattUtenDato).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_A004MottattFørA003BleOppdatert() {
+        laBuc02(
+            sendtA003(61),
+            mottatt(SedType.A004, 70)
+        ).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_A003Sendt59DagerSiden() {
+        laBuc02(sendtA003(59)).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_A003Sendt60DagerSiden() {
+        laBuc02(sendtA003(60)).kanLukkesAutomatisk() shouldBe true
+    }
+
+    @Test
+    fun kanIkkeLukkesAutomatisk_LABUC02_AnnenSendtSedForanA003IListen() {
+        val sendtX009 = createDocument(SedType.X009, SedStatus.SENDT, 61, "OUT").apply { status = "sent" }
+
+        laBuc02(sendtX009, sendtA003(10)).kanLukkesAutomatisk() shouldBe false
+    }
+
+    @Test
+    fun kanLukkesAutomatisk_LABUC02_UtgåendeSedEtterA003HindrerIkkeLukking() {
+        val sendtH001 = createDocument(SedType.H001, SedStatus.SENDT, 10, "OUT").apply { status = "sent" }
+
+        laBuc02(sendtA003(61), sendtH001).kanLukkesAutomatisk() shouldBe true
+    }
+
+    private fun laBuc02(vararg documents: Document, kanOppretteX001: Boolean = true) = BUC(
+        bucType = BucType.LA_BUC_02.name,
+        actions = if (kanOppretteX001) listOf(Action("name", SedType.X001.name, "1", "CREATE")) else listOf(),
+        documents = documents.toList()
+    )
+
+    // RINA sender status med små bokstaver på dokumentnivå ("sent", "received", "empty")
+    private fun sendtA003(dagerSiden: Long) =
+        createDocument(SedType.A003, SedStatus.SENDT, dagerSiden, "OUT").apply { status = "sent" }
+
+    private fun mottatt(sedType: SedType, dagerSiden: Long) =
+        createDocument(sedType, SedStatus.MOTTATT, dagerSiden, "IN").apply { status = "received" }
+
     private fun createDocument(sedType: SedType, sedStatus: SedStatus, days: Long, direction: String) = Document(
         type = sedType.name,
         status = sedStatus.engelskStatus,
