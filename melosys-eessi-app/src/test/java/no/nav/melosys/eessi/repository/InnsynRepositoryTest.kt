@@ -1,0 +1,234 @@
+package no.nav.melosys.eessi.repository
+
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
+import no.nav.melosys.eessi.config.JacksonConfig
+import no.nav.melosys.eessi.service.innsyn.Identifiseringsstatus
+import no.nav.melosys.eessi.service.innsyn.InnsynRinasak
+import no.nav.melosys.eessi.service.innsyn.InnsynService
+import no.nav.melosys.eessi.service.innsyn.Søk
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+import org.springframework.test.context.TestPropertySource
+
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@TestPropertySource(
+    locations = ["classpath:application-test.yaml"],
+    properties = ["spring.datasource.url=jdbc:tc:postgresql:11:///postgres"]
+)
+@Import(InnsynRepository::class, InnsynService::class, JacksonConfig::class)
+class InnsynRepositoryTest(
+    @Autowired private val innsynService: InnsynService,
+    @Autowired private val jdbc: NamedParameterJdbcTemplate
+) {
+
+    @BeforeEach
+    fun lagTestdata() {
+        // Fødselsnummeret og d-nummeret hver på sin RINA-sak
+        lagIdentifisering("1001", DNR)
+        lagIdentifiseringsoppgave("1001", "OPPG-1")
+        lagMottattHendelse("1001", "SED-1001-A", "A003", navBruker = null, journalpostId = "JP-1")
+        lagLagretSed("SED-1001-A")
+
+        lagMottattHendelse("1002", "SED-1002-A", "A001", navBruker = FNR, journalpostId = "JP-2")
+        lagSendtHendelse("1002", "SED-1002-B", "A002", navBruker = FNR, journalpostId = "JP-3")
+
+        // Bare koblet til en av sakene hennes
+        lagFagsakKobling("1003", ARKIVSAKSNUMMER, "LA_BUC_04")
+        lagSendtHendelse("1003", "SED-1003-A", "A009", navBruker = null, journalpostId = null)
+
+        // Den gamle tabellen: identifisert i sed_kontekst, og bruker i hendelsen
+        lagGammelMottattSed("1004", "SED-1004-A", navBruker = null, kontekstIdent = FNR)
+        lagGammelMottattSed("1005", "SED-1005-A", navBruker = DNR, kontekstIdent = null)
+
+        // Funnet via hendelsen, men identifisert til en annen
+        lagMottattHendelse("1006", "SED-1006-A", "A003", navBruker = FNR, journalpostId = null)
+        lagIdentifisering("1006", ANNEN)
+
+        // En annen persons RINA-sak, koblet til en sak som ikke er sendt med
+        lagFagsakKobling("2001", 999L, "LA_BUC_02")
+        lagIdentifisering("2001", ANNEN)
+        lagMottattHendelse("2001", "SED-2001-A", "A003", navBruker = ANNEN, journalpostId = "JP-9")
+        lagSendtHendelse("2001", "SED-2001-B", "A004", navBruker = ANNEN, journalpostId = null)
+        lagGammelMottattSed("2001", "SED-2001-C", navBruker = ANNEN, kontekstIdent = ANNEN)
+        lagLagretSed("SED-2001-A")
+    }
+
+    @Test
+    fun `finner RINA-saker via arkivsaksnummer, identifisering og SED-hendelser, ikke andres`() {
+        val rinasaker = hent()
+
+        rinasaker.map { it.rinaSaksnummer } shouldContainExactly listOf("1001", "1002", "1003", "1004", "1005", "1006")
+        rinasaker.sak("1001").funnetVia shouldContainExactly listOf(Søk.IDENTIFISERING)
+        rinasaker.sak("1002").funnetVia shouldContainExactly listOf(Søk.SED_HENDELSE)
+        rinasaker.sak("1003").funnetVia shouldContainExactly listOf(Søk.ARKIVSAKSNUMMER)
+        rinasaker.sak("1004").funnetVia shouldContainExactly listOf(Søk.SED_HENDELSE)
+        rinasaker.sak("1005").funnetVia shouldContainExactly listOf(Søk.SED_HENDELSE)
+    }
+
+    @Test
+    fun `søker bare på identene og arkivsaksnumrene som sendes med`() {
+        hent(identer = setOf(DNR), arkivsaksnumre = emptySet()).map { it.rinaSaksnummer } shouldContainExactly listOf("1001", "1005")
+        hent(identer = setOf(FNR), arkivsaksnumre = emptySet()).map { it.rinaSaksnummer } shouldContainExactly listOf("1002", "1004", "1006")
+        hent(identer = setOf(UKJENT), arkivsaksnumre = setOf(ARKIVSAKSNUMMER)).map { it.rinaSaksnummer } shouldContainExactly listOf("1003")
+        hent(identer = setOf(UKJENT), arkivsaksnumre = emptySet()).shouldBeEmpty()
+    }
+
+    @Test
+    fun `identifiseringen viser om saken er identifisert til personen`() {
+        val rinasaker = hent()
+
+        with(rinasaker.sak("1001")) {
+            identifisering shouldBe Identifiseringsstatus.IDENTIFISERT_TIL_PERSONEN
+            identifisertIdent shouldBe DNR
+            identifiseringsoppgaver shouldContainExactly listOf("OPPG-1")
+        }
+        with(rinasaker.sak("1006")) {
+            identifisering shouldBe Identifiseringsstatus.IDENTIFISERT_TIL_ANNEN_PERSON
+            identifisertIdent.shouldBeNull()
+        }
+        rinasaker.sak("1002").identifisering shouldBe Identifiseringsstatus.IKKE_IDENTIFISERT
+    }
+
+    @Test
+    fun `tar med SED-hendelsene på RINA-saken`() {
+        val rinasaker = hent()
+
+        with(rinasaker.sak("1002")) {
+            bucType shouldBe "LA_BUC_01"
+            mottatteSeder.map { Triple(it.sedId, it.journalpostId, it.navBruker) } shouldContainExactly listOf(Triple("SED-1002-A", "JP-2", FNR))
+            mottatteSeder.single().mottatt shouldBe MOTTATT
+            sendteSeder.map { Triple(it.sedId, it.journalpostId, it.sedType) } shouldContainExactly listOf(Triple("SED-1002-B", "JP-3", "A002"))
+        }
+        with(rinasaker.sak("1003")) {
+            bucType shouldBe "LA_BUC_04"
+            arkivsaksnummer shouldBe ARKIVSAKSNUMMER
+            sendteSeder.map { it.sedId } shouldContainExactly listOf("SED-1003-A")
+        }
+    }
+
+    @Test
+    fun `tar med treff i den gamle sed_mottatt med identifiseringen fra sed_kontekst`() {
+        with(hent().sak("1004").mottatteSederFraGammelTabell.single()) {
+            sedId shouldBe "SED-1004-A"
+            identifisertIdent shouldBe FNR
+            arkivsaksnummer shouldBe "777"
+            journalpostId shouldBe "JP-GAMMEL"
+            dokumentId shouldBe "DOK-1"
+            identifiseringsoppgaveId shouldBe "OPPG-GAMMEL"
+            mottatt shouldBe MOTTATT
+        }
+        hent().sak("1005").mottatteSederFraGammelTabell.single().navBruker shouldBe DNR
+    }
+
+    @Test
+    fun `lagret SED kobles via sed_id til hendelsen på RINA-saken`() {
+        val rinasaker = hent()
+
+        with(rinasaker.sak("1001").lagredeSeder.single()) {
+            sedId shouldBe "SED-1001-A"
+            lagringsårsak shouldBe "TREDJELANDSBORGER 7403"
+            sed.get("sedType").asString() shouldBe "A003"
+        }
+        rinasaker.flatMap { it.lagredeSeder }.map { it.sedId } shouldContainExactlyInAnyOrder listOf("SED-1001-A")
+    }
+
+    @Test
+    fun `journalpostkoblingene tas med`() {
+        lagJournalpostKobling("JP-2", "1002", "SED-1002-A", "A001")
+
+        hent().sak("1002").journalposter.map { it.journalpostId } shouldContainExactly listOf("JP-2")
+    }
+
+    private fun hent(identer: Set<String> = setOf(FNR, DNR), arkivsaksnumre: Set<Long> = setOf(ARKIVSAKSNUMMER)) =
+        innsynService.hentInnsynForPerson(identer, arkivsaksnumre).rinasaker
+
+    private fun List<InnsynRinasak>.sak(rinaSaksnummer: String) = single { it.rinaSaksnummer == rinaSaksnummer }
+
+    private fun lagFagsakKobling(rina: String, gsak: Long, bucType: String) = oppdater(
+        "insert into fagsak_rinasak_kobling (rina_saksnummer, gsak_saksnummer, buc_type) values (:rina, :gsak, :bucType)",
+        "rina" to rina, "gsak" to gsak, "bucType" to bucType
+    )
+
+    private fun lagIdentifisering(rina: String, ident: String) = oppdater(
+        "insert into buc_identifisert (rina_saksnummer, folkeregisterident) values (:rina, :ident)",
+        "rina" to rina, "ident" to ident
+    )
+
+    private fun lagIdentifiseringsoppgave(rina: String, oppgaveId: String) = oppdater(
+        "insert into buc_identifisering_oppg (rina_saksnummer, oppgave_id, versjon) values (:rina, :oppgaveId, 3)",
+        "rina" to rina, "oppgaveId" to oppgaveId
+    )
+
+    private fun lagMottattHendelse(rina: String, sedId: String, sedType: String, navBruker: String?, journalpostId: String?) = oppdater(
+        """
+        insert into sed_mottatt_hendelse (sed_hendelse, journalpost_id, publisert_kafka, mottatt_dato, endret_dato)
+        values (cast(:hendelse as jsonb), :journalpostId, true, :mottatt, :mottatt)
+        """,
+        "hendelse" to sedHendelseJson(rina, sedId, sedType, navBruker), "journalpostId" to journalpostId, "mottatt" to MOTTATT
+    )
+
+    private fun lagSendtHendelse(rina: String, sedId: String, sedType: String, navBruker: String?, journalpostId: String?) = oppdater(
+        "insert into sed_sendt_hendelse (sed_hendelse, journalpost_id) values (cast(:hendelse as jsonb), :journalpostId)",
+        "hendelse" to sedHendelseJson(rina, sedId, sedType, navBruker), "journalpostId" to journalpostId
+    )
+
+    private fun lagGammelMottattSed(rina: String, sedId: String, navBruker: String?, kontekstIdent: String?) = oppdater(
+        """
+        insert into sed_mottatt (sed_hendelse, sed_kontekst, versjon, mottatt_dato, endret_dato, feilede_forsok, feilet, ferdig)
+        values (cast(:hendelse as jsonb), cast(:kontekst as jsonb), 2, :mottatt, :mottatt, 1, false, true)
+        """,
+        "hendelse" to sedHendelseJson(rina, sedId, "A009", navBruker),
+        "kontekst" to """
+            {"forsoktIdentifisert": true, "navIdent": ${kontekstIdent?.let { "\"$it\"" }}, "journalpostID": "JP-GAMMEL",
+             "dokumentID": "DOK-1", "gsakSaksnummer": "777", "oppgaveID": "OPPG-GAMMEL", "publisertKafka": true}
+        """,
+        "mottatt" to MOTTATT
+    )
+
+    private fun lagLagretSed(sedId: String) = oppdater(
+        "insert into sed_mottatt_lager (sed_id, sed, storage_reason) values (:sedId, cast(:sed as jsonb), 'TREDJELANDSBORGER 7403')",
+        "sedId" to sedId, "sed" to """{"sedType": "A003", "sedVer": "2", "nav": {"bruker": {"person": {"fornavn": "Test"}}}}"""
+    )
+
+    private fun lagJournalpostKobling(journalpostId: String, rina: String, sedId: String, sedType: String) = oppdater(
+        """
+        insert into journalpost_sed_kobling (journalpost_id, rina_saksnummer, sed_id, sed_versjon, buc_type, sed_type)
+        values (:journalpostId, :rina, :sedId, '1', 'LA_BUC_01', :sedType)
+        """,
+        "journalpostId" to journalpostId, "rina" to rina, "sedId" to sedId, "sedType" to sedType
+    )
+
+    private fun sedHendelseJson(rina: String, sedId: String, sedType: String, navBruker: String?) = """
+        {"id": 1, "sedId": "$sedId", "sektorKode": "LA", "bucType": "${BUC_TYPE[sedType]}", "rinaSakId": "$rina",
+         "avsenderId": "SE:1", "avsenderNavn": "Försäkringskassan", "mottakerId": "NO:NAVAT07", "mottakerNavn": "NAV",
+         "rinaDokumentId": "dok-$sedId", "rinaDokumentVersjon": "1", "sedType": "$sedType",
+         "navBruker": ${navBruker?.let { "\"$it\"" }}}
+    """
+
+    private fun oppdater(sql: String, vararg parametre: Pair<String, Any?>) {
+        jdbc.update(sql, mapOf(*parametre))
+    }
+
+    companion object {
+        private const val FNR = "25868410186"
+        private const val DNR = "64868610091"
+        private const val ANNEN = "06838010049"
+        private const val UKJENT = "28826510007"
+        private const val ARKIVSAKSNUMMER = 555L
+        private val MOTTATT = java.time.LocalDateTime.of(2025, 3, 4, 10, 15, 30)
+        private val BUC_TYPE = mapOf(
+            "A001" to "LA_BUC_01", "A002" to "LA_BUC_01", "A003" to "LA_BUC_02",
+            "A004" to "LA_BUC_02", "A009" to "LA_BUC_04"
+        )
+    }
+}
