@@ -53,7 +53,7 @@ jobs:
       - name: Test and build
         run: mvn clean package -B -e -U -DskipTests
       - name: Build and publish Docker image
-        uses: nais/docker-build-push@v0
+        uses: nais/docker-build-push@v1
         with:
           team: teammelosys
           tag: ${{ github.sha }}
