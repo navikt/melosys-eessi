@@ -26,7 +26,8 @@ class InnsynService(
             omUttrekket = OmUttrekket(
                 tidspunkt = OffsetDateTime.now(),
                 kilder = KILDER,
-                begrensninger = BEGRENSNINGER
+                begrensninger = BEGRENSNINGER,
+                andrePersoner = finnAndrePersoner(rinasaker, identer)
             ),
             rinasaker = rinasaker
         )
@@ -71,7 +72,7 @@ class InnsynService(
                     identifisertIdent in identer -> Identifiseringsstatus.IDENTIFISERT_TIL_PERSONEN
                     else -> Identifiseringsstatus.IDENTIFISERT_TIL_ANNEN_PERSON
                 },
-                identifisertIdent = identifisertIdent?.takeIf { it in identer },
+                identifisertIdent = identifisertIdent,
                 identifiseringsoppgaver = oppgaver[rinaSaksnummer].orEmpty().map { it.oppgaveId },
                 mottatteSeder = mottatteForSak.map { it.tilMottattSed() },
                 sendteSeder = sendteForSak.map { it.tilSendtSed() },
@@ -105,6 +106,25 @@ class InnsynService(
             )
         }
     }
+
+    private fun finnAndrePersoner(rinasaker: List<InnsynRinasak>, identer: Set<String>): List<AnnenPerson> =
+        rinasaker.flatMap { sak ->
+            val navBrukere = sak.mottatteSeder.map { it.navBruker } + sak.sendteSeder.map { it.navBruker } +
+                sak.mottatteSederFraGammelTabell.map { it.navBruker }
+            val forekomster = listOf(sak.identifisertIdent to Identfelt.IDENTIFISERING) +
+                navBrukere.map { it to Identfelt.NAV_BRUKER } +
+                sak.mottatteSederFraGammelTabell.map { it.identifisertIdent to Identfelt.GAMMEL_IDENTIFISERING }
+            forekomster.mapNotNull { (verdi, felt) ->
+                folkeregisterident(verdi)?.takeUnless { it in identer }?.let { it to Forekomst(sak.rinaSaksnummer, felt) }
+            }
+        }
+            .groupBy({ it.first }, { it.second })
+            .toSortedMap()
+            .map { (ident, forekomster) -> AnnenPerson(ident, forekomster.distinct()) }
+
+    // Samme normalisering som søket på navBruker: bare sifrene teller
+    private fun folkeregisterident(verdi: String?): String? =
+        verdi?.filter { it in '0'..'9' }?.takeIf { it.length == 11 }
 
     private fun SedHendelseRad.tilMottattSed() = MottattSed(
         sedType = sedType,
@@ -145,6 +165,16 @@ class InnsynService(
             "sed_mottatt_lager",
         )
 
+        private const val ANDRE_PERSONER =
+            "Uttrekket kan inneholde andre personers fødsels- eller d-nummer og SED-innhold om dem. En RINA-sak som er " +
+                "funnet via personen, er med også når den er identifisert til en annen person (IDENTIFISERT_TIL_ANNEN_PERSON) " +
+                "eller en SED har en annen person som bruker. Identene vises uten sladding. Andre personer i identifiseringen " +
+                "og som bruker i SED-hendelsene står under andrePersoner, med RINA-sak og felt. Lagrede SED-er (lagredeSeder) " +
+                "kan også nevne andre personer, for eksempel familiemedlemmer, uten at de står under andrePersoner, så de må leses. " +
+                "NKS må vurdere opplysningene om andre personer før noe sendes til den som har bedt om innsyn. " +
+                "melosys-eessi sjekker ikke adressebeskyttelse for andre personer. melosys-api markerer adressebeskyttelse " +
+                "bare for personer melosys-api selv finner."
+
         val BEGRENSNINGER = listOf(
             "melosys-eessi lagrer ikke hvem som gjorde noe.",
             "Koblingen mellom RINA-sak og fødselsnummer (identifiseringen) har ikke tidspunkt.",
@@ -159,6 +189,7 @@ class InnsynService(
                 "(sed_mottatt). Treff i den gamle tabellen står som SED_HENDELSE under funnetVia, også når treffet er " +
                 "på identifiseringen. En RINA-sak som ikke er koblet til en av sakene, ikke er identifisert til personen " +
                 "og ikke har personen som bruker i en SED-hendelse, er ikke funnet.",
+            ANDRE_PERSONER,
             "Tekniske data er ikke med: feilkøen (kafka_dlq), behandlingsflagg, tellere for nye forsøk og versjonsnumre. " +
                 "Feilkøen kan inneholde personopplysninger.",
         )

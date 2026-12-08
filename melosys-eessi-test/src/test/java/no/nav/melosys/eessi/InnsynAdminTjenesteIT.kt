@@ -16,7 +16,20 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.mockk.every
 import no.nav.melosys.eessi.controller.InnsynAdminTjeneste
+import no.nav.melosys.eessi.kafka.consumers.SedHendelse
+import no.nav.melosys.eessi.models.BucIdentifisert
+import no.nav.melosys.eessi.models.BucType
+import no.nav.melosys.eessi.models.FagsakRinasakKobling
+import no.nav.melosys.eessi.models.SedKontekst
+import no.nav.melosys.eessi.models.SedMottatt
+import no.nav.melosys.eessi.models.SedMottattHendelse
+import no.nav.melosys.eessi.models.SedSendtHendelse
+import no.nav.melosys.eessi.repository.BucIdentifisertRepository
+import no.nav.melosys.eessi.repository.FagsakRinasakKoblingRepository
 import no.nav.melosys.eessi.repository.InnsynRepository
+import no.nav.melosys.eessi.repository.SedMottattHendelseRepository
+import no.nav.melosys.eessi.repository.SedMottattRepository
+import no.nav.melosys.eessi.repository.SedSendtHendelseRepository
 import no.nav.security.mock.oauth2.MockOAuth2Server
 import no.nav.security.mock.oauth2.token.DefaultOAuth2TokenCallback
 import org.junit.jupiter.api.AfterEach
@@ -53,6 +66,22 @@ class InnsynAdminTjenesteIT : ComponentTestBaseKotlin() {
 
     @MockkSpyBean
     private lateinit var innsynRepository: InnsynRepository
+
+    @Autowired
+    private lateinit var fagsakRinasakKoblingRepository: FagsakRinasakKoblingRepository
+
+    @Autowired
+    private lateinit var bucIdentifisertRepository: BucIdentifisertRepository
+
+    @Autowired
+    private lateinit var sedMottattHendelseRepository: SedMottattHendelseRepository
+
+    @Autowired
+    private lateinit var sedSendtHendelseRepository: SedSendtHendelseRepository
+
+    @Suppress("DEPRECATION")
+    @Autowired
+    private lateinit var sedMottattRepository: SedMottattRepository
 
     @Value("\${melosys.admin.driftsgruppe}")
     private lateinit var driftsgruppeId: String
@@ -130,6 +159,46 @@ class InnsynAdminTjenesteIT : ComponentTestBaseKotlin() {
                 "sed_sendt_hendelse", "sed_mottatt", "journalpost_sed_kobling", "sed_mottatt_lager"
             )
             feltnavn(svar).filter { it in TEKNISKE_FELT }.shouldBeEmpty()
+        }
+        loggenHarIkkeIdenter()
+    }
+
+    @Test
+    fun `RINA-sak identifisert til en annen person viser identen og lister personen under andrePersoner`() {
+        fagsakRinasakKoblingRepository.saveAndFlush(FagsakRinasakKobling("846205", ARKIVSAKSNUMMER, BucType.LA_BUC_02))
+        bucIdentifisertRepository.saveAndFlush(BucIdentifisert(rinaSaksnummer = "846205", folkeregisterident = ANNEN))
+        sedMottattHendelseRepository.saveAndFlush(
+            SedMottattHendelse.builder().sedHendelse(sedHendelse("846205", "8462-M5", navBruker = ANNEN_FORMATERT)).build()
+        )
+        sedSendtHendelseRepository.saveAndFlush(
+            SedSendtHendelse.builder().sedHendelse(sedHendelse("846205", "8462-S5", navBruker = UTENLANDSK_PIN)).build()
+        )
+        @Suppress("DEPRECATION")
+        sedMottattRepository.saveAndFlush(
+            SedMottatt(sedHendelse = sedHendelse("846205", "8462-G5", navBruker = null), sedKontekst = SedKontekst(navIdent = ANNEN))
+        )
+
+        val respons = hentInnsyn("""{"identer": ["$FNR"], "arkivsaksnumre": ["$ARKIVSAKSNUMMER"]}""", personToken())
+
+        respons.status shouldBe 200
+        val svar = jsonMapper.readTree(respons.contentAsString)
+        val sak = svar["rinasaker"].values().single { it["rinaSaksnummer"].asString() == "846205" }
+        assertSoftly {
+            sak["identifisering"].asString() shouldBe "IDENTIFISERT_TIL_ANNEN_PERSON"
+            sak["identifisertIdent"]?.asString() shouldBe ANNEN
+            sak["mottatteSeder"].values().single()["navBruker"].asString() shouldBe ANNEN_FORMATERT
+            sak["mottatteSederFraGammelTabell"].values().single()["identifisertIdent"].asString() shouldBe ANNEN
+
+            val andrePersoner = svar["omUttrekket"]["andrePersoner"]?.values().orEmpty()
+            andrePersoner.map { it["ident"].asString() } shouldContainExactly listOf(ANNEN)
+            andrePersoner.flatMap { person -> person["forekomster"].values().map { it["rinaSaksnummer"].asString() to it["felt"].asString() } } shouldContainExactly
+                listOf("846205" to "IDENTIFISERING", "846205" to "NAV_BRUKER", "846205" to "GAMMEL_IDENTIFISERING")
+
+            val begrensning = svar["omUttrekket"]["begrensninger"].tekster().filter { "andre personer" in it }
+            begrensning.size shouldBe 1
+            begrensning.forEach { tekst ->
+                listOf("andrePersoner", "NKS", "lagredeSeder", "må leses", "adressebeskyttelse", "melosys-api").forEach { tekst shouldContain it }
+            }
         }
         loggenHarIkkeIdenter()
     }
@@ -248,6 +317,11 @@ class InnsynAdminTjenesteIT : ComponentTestBaseKotlin() {
          "navBruker": ${navBruker?.let { "\"$it\"" }}}
     """
 
+    private fun sedHendelse(rina: String, sedId: String, navBruker: String?) = SedHendelse.builder()
+        .sedId(sedId).sektorKode("LA").bucType("LA_BUC_02").rinaSakId(rina).avsenderId("SE:1").mottakerId("NO:NAVAT07")
+        .rinaDokumentId("dok-$sedId").rinaDokumentVersjon("1").sedType("A003").navBruker(navBruker)
+        .build()
+
     private fun oppdater(sql: String, vararg parametre: Pair<String, Any?>) {
         jdbc.update(sql, mapOf(*parametre))
     }
@@ -304,7 +378,10 @@ class InnsynAdminTjenesteIT : ComponentTestBaseKotlin() {
     companion object {
         private const val FNR = "28826510007"
         private const val DNR = "64868610091"
-        private val IDENTER = listOf(FNR, DNR)
+        private const val ANNEN = "06838010049"
+        private const val ANNEN_FORMATERT = "068380 10049"
+        private const val UTENLANDSK_PIN = "19650828-1234"
+        private val IDENTER = listOf(FNR, DNR, ANNEN, ANNEN_FORMATERT)
         private const val ARKIVSAKSNUMMER = 846200L
         private val GYLDIG_BODY = """{"identer": ["$FNR", "$DNR"], "arkivsaksnumre": ["$ARKIVSAKSNUMMER"]}"""
         private val TEKNISKE_FELT = setOf(

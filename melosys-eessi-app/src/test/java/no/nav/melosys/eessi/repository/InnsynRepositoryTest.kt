@@ -12,6 +12,9 @@ import no.nav.melosys.eessi.models.SedKontekst
 import no.nav.melosys.eessi.models.SedMottatt
 import no.nav.melosys.eessi.models.SedMottattHendelse
 import no.nav.melosys.eessi.models.SedSendtHendelse
+import no.nav.melosys.eessi.service.innsyn.AnnenPerson
+import no.nav.melosys.eessi.service.innsyn.Forekomst
+import no.nav.melosys.eessi.service.innsyn.Identfelt
 import no.nav.melosys.eessi.service.innsyn.Identifiseringsstatus
 import no.nav.melosys.eessi.service.innsyn.InnsynRinasak
 import no.nav.melosys.eessi.service.innsyn.InnsynService
@@ -103,9 +106,21 @@ class InnsynRepositoryTest(
         }
         with(rinasaker.sak("1006")) {
             identifisering shouldBe Identifiseringsstatus.IDENTIFISERT_TIL_ANNEN_PERSON
-            identifisertIdent.shouldBeNull()
+            identifisertIdent shouldBe ANNEN
         }
         rinasaker.sak("1002").identifisering shouldBe Identifiseringsstatus.IKKE_IDENTIFISERT
+        rinasaker.sak("1002").identifisertIdent.shouldBeNull()
+    }
+
+    @Test
+    fun `andrePersoner lister bare andre personer på RINA-sakene som er funnet`() {
+        innsynService.hentInnsynForPerson(setOf(FNR, DNR), setOf(ARKIVSAKSNUMMER)).omUttrekket.andrePersoner shouldContainExactly
+            listOf(AnnenPerson(ANNEN, listOf(Forekomst("1006", Identfelt.IDENTIFISERING))))
+
+        innsynService.hentInnsynForPerson(setOf(FNR), emptySet()).omUttrekket.andrePersoner shouldContainExactly
+            listOf(AnnenPerson(ANNEN, listOf(Forekomst("1006", Identfelt.IDENTIFISERING))))
+
+        innsynService.hentInnsynForPerson(setOf(DNR), emptySet()).omUttrekket.andrePersoner.shouldBeEmpty()
     }
 
     @Test

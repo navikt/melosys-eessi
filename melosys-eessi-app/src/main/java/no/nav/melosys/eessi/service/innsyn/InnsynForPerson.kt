@@ -15,8 +15,15 @@ data class InnsynForPerson(
 data class OmUttrekket(
     val tidspunkt: OffsetDateTime,
     val kilder: List<String>,
-    val begrensninger: List<String>
+    val begrensninger: List<String>,
+    val andrePersoner: List<AnnenPerson>
 )
+
+data class AnnenPerson(val ident: String, val forekomster: List<Forekomst>)
+
+data class Forekomst(val rinaSaksnummer: String, val felt: Identfelt)
+
+enum class Identfelt { IDENTIFISERING, NAV_BRUKER, GAMMEL_IDENTIFISERING }
 
 data class InnsynRinasak(
     val rinaSaksnummer: String,
