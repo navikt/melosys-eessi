@@ -62,7 +62,7 @@ class AdminTilgangInterceptor(
         const val MANGLER_AZURE_TOKEN = "Mangler gyldig token"
         const val UKJENT_KLIENT = "Kallet kommer ikke fra en godkjent klient"
         const val MANGLER_DRIFTSGRUPPE = "Mangler tilgang til admin-endepunkter"
-        private const val ISSUER = "aad"
-        private const val IDTYP_MASKIN = "app"
+        internal const val ISSUER = "aad"
+        internal const val IDTYP_MASKIN = "app"
     }
 }
