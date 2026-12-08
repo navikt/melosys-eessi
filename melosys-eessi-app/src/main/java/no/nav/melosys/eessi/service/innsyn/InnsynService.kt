@@ -148,11 +148,16 @@ class InnsynService(
         val BEGRENSNINGER = listOf(
             "melosys-eessi lagrer ikke hvem som gjorde noe.",
             "Koblingen mellom RINA-sak og fødselsnummer (identifiseringen) har ikke tidspunkt.",
-            "Sendte SED-er har ikke tidspunkt.",
+            "Sendte SED-er blir som regel ikke tatt vare på i melosys-eessi etter at de er journalført. " +
+                "De ligger i Joark (vises i Gosys) og i RINA. De få sendte SED-ene som er med her, har ikke tidspunkt.",
             "SED-innholdet ligger i RINA og er journalført i Joark, og er ikke med her. " +
-                "Bare SED-er melosys-eessi selv har lagret for tredjelandsborgere (sed_mottatt_lager) er med.",
-            "RINA-saker er søkt på arkivsaksnumrene fra melosys-api, på identifiseringen og på fødsels- eller d-nummeret " +
-                "i SED-hendelsene. En RINA-sak som ikke er koblet til en av sakene, ikke er identifisert til personen " +
+                "Bare SED-er melosys-eessi selv har lagret for tredjelandsborgere (sed_mottatt_lager) er med. " +
+                "De er lagret fordi personen ikke ble identifisert og SED-en ikke har gyldig norsk fødsels- eller d-nummer. " +
+                "En lagret SED er bare med når RINA-saken er funnet gjennom de andre søkene.",
+            "RINA-saker er søkt på arkivsaksnumrene fra melosys-api, på identifiseringen, på fødsels- eller d-nummeret " +
+                "i SED-hendelsene og på personen SED-en ble identifisert til i den gamle tabellen for mottatte SED-er " +
+                "(sed_mottatt). Treff i den gamle tabellen står som SED_HENDELSE under funnetVia, også når treffet er " +
+                "på identifiseringen. En RINA-sak som ikke er koblet til en av sakene, ikke er identifisert til personen " +
                 "og ikke har personen som bruker i en SED-hendelse, er ikke funnet.",
             "Tekniske data er ikke med: feilkøen (kafka_dlq), behandlingsflagg, tellere for nye forsøk og versjonsnumre. " +
                 "Feilkøen kan inneholde personopplysninger.",

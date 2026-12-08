@@ -172,6 +172,19 @@ class InnsynAdminTjenesteIT : ComponentTestBaseKotlin() {
     }
 
     @Test
+    fun `arkivsaksnummer med fortegn gir 400`() {
+        assertSoftly {
+            listOf("+$ARKIVSAKSNUMMER", "-5").forEach { arkivsaksnummer ->
+                withClue(arkivsaksnummer) {
+                    val respons = hentInnsyn("""{"identer": ["$FNR"], "arkivsaksnumre": ["$arkivsaksnummer"]}""", personToken())
+                    respons.status shouldBe 400
+                    respons.contentAsString shouldContain InnsynAdminTjeneste.UGYLDIGE_ARKIVSAKSNUMRE
+                }
+            }
+        }
+    }
+
+    @Test
     fun `databasefeil gir 500 uten identer i svar og logg`() {
         every { innsynRepository.finnRinasakerIdentifisertTil(any()) } throws
             DataAccessResourceFailureException("Feil ved søk på $FNR og $DNR")

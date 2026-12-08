@@ -27,16 +27,17 @@ class InnsynRepository(private val jdbc: NamedParameterJdbcTemplate) {
             String::class.java
         ).filterNotNull().toSet()
 
+    // navBruker er teksten fra SED-en og kan være formatert (mellomrom, bindestrek), så bare sifrene sammenlignes
     fun finnRinasakerMedNavBruker(identer: Collection<String>): Set<String> =
         jdbc.queryForList(
             """
-            select sed_hendelse ->> 'rinaSakId' from sed_mottatt_hendelse where sed_hendelse ->> 'navBruker' = any(cast(:identer as text[]))
+            select sed_hendelse ->> 'rinaSakId' from sed_mottatt_hendelse where ${sifre("sed_hendelse ->> 'navBruker'")} = any(cast(:identer as text[]))
             union
-            select sed_hendelse ->> 'rinaSakId' from sed_sendt_hendelse where sed_hendelse ->> 'navBruker' = any(cast(:identer as text[]))
+            select sed_hendelse ->> 'rinaSakId' from sed_sendt_hendelse where ${sifre("sed_hendelse ->> 'navBruker'")} = any(cast(:identer as text[]))
             union
             select sed_hendelse ->> 'rinaSakId' from sed_mottatt
-            where sed_hendelse ->> 'navBruker' = any(cast(:identer as text[]))
-               or sed_kontekst ->> 'navIdent' = any(cast(:identer as text[]))
+            where ${sifre("sed_hendelse ->> 'navBruker'")} = any(cast(:identer as text[]))
+               or ${sifre("sed_kontekst ->> 'navIdent'")} = any(cast(:identer as text[]))
             """,
             mapOf("identer" to identer.toTypedArray()),
             String::class.java
@@ -150,6 +151,8 @@ class InnsynRepository(private val jdbc: NamedParameterJdbcTemplate) {
                 sedJson = rs.getString("sed")
             )
         }
+
+    private fun sifre(uttrykk: String) = "regexp_replace($uttrykk, '\\D', '', 'g')"
 
     private fun sedHendelseRad(rs: ResultSet, journalpostId: String?, mottatt: LocalDateTime?) = SedHendelseRad(
         rinaSaksnummer = rs.getString("rina_sak_id"),

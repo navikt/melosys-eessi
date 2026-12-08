@@ -5,7 +5,13 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import no.nav.melosys.eessi.config.JacksonConfig
+import no.nav.melosys.eessi.kafka.consumers.SedHendelse
+import no.nav.melosys.eessi.models.SedKontekst
+import no.nav.melosys.eessi.models.SedMottatt
+import no.nav.melosys.eessi.models.SedMottattHendelse
+import no.nav.melosys.eessi.models.SedSendtHendelse
 import no.nav.melosys.eessi.service.innsyn.Identifiseringsstatus
 import no.nav.melosys.eessi.service.innsyn.InnsynRinasak
 import no.nav.melosys.eessi.service.innsyn.InnsynService
@@ -28,7 +34,10 @@ import org.springframework.test.context.TestPropertySource
 @Import(InnsynRepository::class, InnsynService::class, JacksonConfig::class)
 class InnsynRepositoryTest(
     @Autowired private val innsynService: InnsynService,
-    @Autowired private val jdbc: NamedParameterJdbcTemplate
+    @Autowired private val jdbc: NamedParameterJdbcTemplate,
+    @Autowired private val sedMottattHendelseRepository: SedMottattHendelseRepository,
+    @Autowired private val sedSendtHendelseRepository: SedSendtHendelseRepository,
+    @Suppress("DEPRECATION") @Autowired private val sedMottattRepository: SedMottattRepository
 ) {
 
     @BeforeEach
@@ -149,6 +158,43 @@ class InnsynRepositoryTest(
         hent().sak("1002").journalposter.map { it.journalpostId } shouldContainExactly listOf("JP-2")
     }
 
+    @Test
+    fun `finner SED-hendelser der fødselsnummeret er formatert`() {
+        sedMottattHendelseRepository.saveAndFlush(
+            SedMottattHendelse.builder().sedHendelse(sedHendelse("3001", "SED-3001-A", navBruker = "258684 10186")).build()
+        )
+        sedSendtHendelseRepository.saveAndFlush(
+            SedSendtHendelse.builder().sedHendelse(sedHendelse("3002", "SED-3002-A", navBruker = "258684-10186")).build()
+        )
+        sedMottattRepository.saveAndFlush(
+            SedMottatt(sedHendelse = sedHendelse("3003", "SED-3003-A", navBruker = "25.86.84 101 86"), sedKontekst = SedKontekst())
+        )
+        sedMottattRepository.saveAndFlush(
+            SedMottatt(sedHendelse = sedHendelse("3004", "SED-3004-A", navBruker = null), sedKontekst = SedKontekst(navIdent = "258684 10186"))
+        )
+
+        val rinasaker = hent(identer = setOf(FNR), arkivsaksnumre = emptySet())
+
+        rinasaker.map { it.rinaSaksnummer } shouldContainExactly listOf("1002", "1004", "1006", "3001", "3002", "3003", "3004")
+        listOf("3001", "3002", "3003", "3004").forEach { rinasaker.sak(it).funnetVia shouldContainExactly listOf(Søk.SED_HENDELSE) }
+    }
+
+    @Test
+    fun `begrensningene forklarer sendte SED-er, lagrede SED-er og søket i den gamle tabellen`() {
+        val begrensninger = innsynService.hentInnsynForPerson(setOf(FNR), emptySet()).omUttrekket.begrensninger
+
+        begrensninger.single { it.startsWith("Sendte SED-er") } shouldBe
+            "Sendte SED-er blir som regel ikke tatt vare på i melosys-eessi etter at de er journalført. " +
+            "De ligger i Joark (vises i Gosys) og i RINA. De få sendte SED-ene som er med her, har ikke tidspunkt."
+        begrensninger.single { it.startsWith("SED-innholdet") } shouldContain
+            "En lagret SED er bare med når RINA-saken er funnet gjennom de andre søkene."
+        begrensninger.single { it.startsWith("RINA-saker er søkt") } shouldContain
+            "på personen SED-en ble identifisert til i den gamle tabellen for mottatte SED-er (sed_mottatt)"
+        begrensninger.single { it.startsWith("RINA-saker er søkt") } shouldContain
+            "Treff i den gamle tabellen står som SED_HENDELSE under funnetVia, også når treffet er på identifiseringen."
+        hent(identer = setOf(FNR), arkivsaksnumre = emptySet()).sak("1004").funnetVia shouldContainExactly listOf(Søk.SED_HENDELSE)
+    }
+
     private fun hent(identer: Set<String> = setOf(FNR, DNR), arkivsaksnumre: Set<Long> = setOf(ARKIVSAKSNUMMER)) =
         innsynService.hentInnsynForPerson(identer, arkivsaksnumre).rinasaker
 
@@ -214,6 +260,11 @@ class InnsynRepositoryTest(
          "rinaDokumentId": "dok-$sedId", "rinaDokumentVersjon": "1", "sedType": "$sedType",
          "navBruker": ${navBruker?.let { "\"$it\"" }}}
     """
+
+    private fun sedHendelse(rina: String, sedId: String, navBruker: String?) = SedHendelse.builder()
+        .sedId(sedId).sektorKode("LA").bucType("LA_BUC_02").rinaSakId(rina).avsenderId("SE:1").mottakerId("NO:NAVAT07")
+        .rinaDokumentId("dok-$sedId").rinaDokumentVersjon("1").sedType("A003").navBruker(navBruker)
+        .build()
 
     private fun oppdater(sql: String, vararg parametre: Pair<String, Any?>) {
         jdbc.update(sql, mapOf(*parametre))

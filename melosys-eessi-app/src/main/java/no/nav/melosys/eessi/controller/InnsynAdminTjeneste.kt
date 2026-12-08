@@ -47,7 +47,7 @@ class InnsynAdminTjeneste(
         if (identer.isEmpty()) throw InnsynAvvist(HttpStatus.BAD_REQUEST, UGYLDIGE_IDENTER)
 
         val arkivsaksnumre = forespørsel.arkivsaksnumre.map { arkivsaksnummer ->
-            arkivsaksnummer?.toLongOrNull() ?: throw InnsynAvvist(HttpStatus.BAD_REQUEST, UGYLDIGE_ARKIVSAKSNUMRE)
+            arkivsaksnummer?.takeIf { SIFRE.matches(it) }?.toLongOrNull() ?: throw InnsynAvvist(HttpStatus.BAD_REQUEST, UGYLDIGE_ARKIVSAKSNUMRE)
         }.toSet()
 
         return ResponseEntity.ok(innsynService.hentInnsynForPerson(identer, arkivsaksnumre))
@@ -99,5 +99,6 @@ class InnsynAdminTjeneste(
         const val TEKNISK_FEIL = "Innsynsuttrekket feilet. Se loggen for unntakstype."
 
         private val IDENT = Regex("^\\d{11}$")
+        private val SIFRE = Regex("^\\d+$")
     }
 }
