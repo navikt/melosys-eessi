@@ -107,24 +107,26 @@ class InnsynService(
         }
     }
 
-    private fun finnAndrePersoner(rinasaker: List<InnsynRinasak>, identer: Set<String>): List<AnnenPerson> =
-        rinasaker.flatMap { sak ->
+    private fun finnAndrePersoner(rinasaker: List<InnsynRinasak>, identer: Set<String>): List<AnnenPerson> {
+        val søkteIdenter = identer.map { sammenlignbar(it) }.toSet()
+        return rinasaker.flatMap { sak ->
             val navBrukere = sak.mottatteSeder.map { it.navBruker } + sak.sendteSeder.map { it.navBruker } +
                 sak.mottatteSederFraGammelTabell.map { it.navBruker }
             val forekomster = listOf(sak.identifisertIdent to Identfelt.IDENTIFISERING) +
                 navBrukere.map { it to Identfelt.NAV_BRUKER } +
                 sak.mottatteSederFraGammelTabell.map { it.identifisertIdent to Identfelt.GAMMEL_IDENTIFISERING }
             forekomster.mapNotNull { (verdi, felt) ->
-                folkeregisterident(verdi)?.takeUnless { it in identer }?.let { it to Forekomst(sak.rinaSaksnummer, felt) }
+                verdi?.takeUnless { it.isBlank() || sammenlignbar(it) in søkteIdenter }?.let { it to Forekomst(sak.rinaSaksnummer, felt) }
             }
         }
             .groupBy({ it.first }, { it.second })
             .toSortedMap()
             .map { (ident, forekomster) -> AnnenPerson(ident, forekomster.distinct()) }
+    }
 
-    // Samme normalisering som søket på navBruker: bare sifrene teller
-    private fun folkeregisterident(verdi: String?): String? =
-        verdi?.filter { it in '0'..'9' }?.takeIf { it.length == 11 }
+    // Samme normalisering som søket på navBruker: har verdien sifre, teller bare sifrene
+    private fun sammenlignbar(verdi: String): String =
+        verdi.filter { it in '0'..'9' }.ifEmpty { verdi.trim() }
 
     private fun SedHendelseRad.tilMottattSed() = MottattSed(
         sedType = sedType,
@@ -166,11 +168,13 @@ class InnsynService(
         )
 
         private const val ANDRE_PERSONER =
-            "Uttrekket kan inneholde andre personers fødsels- eller d-nummer og SED-innhold om dem. En RINA-sak som er " +
-                "funnet via personen, er med også når den er identifisert til en annen person (IDENTIFISERT_TIL_ANNEN_PERSON) " +
-                "eller en SED har en annen person som bruker. Identene vises uten sladding. Andre personer i identifiseringen " +
-                "og som bruker i SED-hendelsene står under andrePersoner, med RINA-sak og felt. Lagrede SED-er (lagredeSeder) " +
-                "kan også nevne andre personer, for eksempel familiemedlemmer, uten at de står under andrePersoner, så de må leses. " +
+            "Uttrekket kan inneholde identer og SED-innhold om andre personer. En RINA-sak som er funnet via personen, " +
+                "er med også når den er identifisert til en annen person (IDENTIFISERT_TIL_ANNEN_PERSON) eller en SED har " +
+                "en annen person som bruker. Identene vises uten sladding. Identer som RINA-saken er identifisert til, eller " +
+                "som står som bruker i en SED-hendelse, og som ikke var blant identene det ble søkt på, står under " +
+                "andrePersoner med RINA-sak og felt. Det kan være utenlandske identer, og det kan være personens egne " +
+                "identer hvis de ikke var blant identene det ble søkt på. Lagrede SED-er (lagredeSeder) kan også nevne " +
+                "andre personer, for eksempel familiemedlemmer, uten at de står under andrePersoner, så de må leses. " +
                 "NKS må vurdere opplysningene om andre personer før noe sendes til den som har bedt om innsyn. " +
                 "melosys-eessi sjekker ikke adressebeskyttelse for andre personer. melosys-api markerer adressebeskyttelse " +
                 "bare for personer melosys-api selv finner."

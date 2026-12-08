@@ -190,9 +190,14 @@ class InnsynAdminTjenesteIT : ComponentTestBaseKotlin() {
             sak["mottatteSederFraGammelTabell"].values().single()["identifisertIdent"].asString() shouldBe ANNEN
 
             val andrePersoner = svar["omUttrekket"]["andrePersoner"]?.values().orEmpty()
-            andrePersoner.map { it["ident"].asString() } shouldContainExactly listOf(ANNEN)
-            andrePersoner.flatMap { person -> person["forekomster"].values().map { it["rinaSaksnummer"].asString() to it["felt"].asString() } } shouldContainExactly
-                listOf("846205" to "IDENTIFISERING", "846205" to "NAV_BRUKER", "846205" to "GAMMEL_IDENTIFISERING")
+            andrePersoner.flatMap { person ->
+                person["forekomster"].values().map { Triple(person["ident"].asString(), it["rinaSaksnummer"].asString(), it["felt"].asString()) }
+            } shouldContainExactly listOf(
+                Triple(ANNEN_FORMATERT, "846205", "NAV_BRUKER"),
+                Triple(ANNEN, "846205", "IDENTIFISERING"),
+                Triple(ANNEN, "846205", "GAMMEL_IDENTIFISERING"),
+                Triple(UTENLANDSK_PIN, "846205", "NAV_BRUKER"),
+            )
 
             val begrensning = svar["omUttrekket"]["begrensninger"].tekster().filter { "andre personer" in it }
             begrensning.size shouldBe 1

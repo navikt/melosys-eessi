@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import no.nav.melosys.eessi.config.JacksonConfig
 import no.nav.melosys.eessi.kafka.consumers.SedHendelse
 import no.nav.melosys.eessi.models.SedKontekst
@@ -121,6 +122,51 @@ class InnsynRepositoryTest(
             listOf(AnnenPerson(ANNEN, listOf(Forekomst("1006", Identfelt.IDENTIFISERING))))
 
         innsynService.hentInnsynForPerson(setOf(DNR), emptySet()).omUttrekket.andrePersoner.shouldBeEmpty()
+    }
+
+    @Test
+    fun `andrePersoner lister andre personer som bruker i sendte SED-er, også med utenlandsk ident`() {
+        sedSendtHendelseRepository.saveAndFlush(
+            SedSendtHendelse.builder().sedHendelse(sedHendelse("1002", "SED-1002-C", navBruker = ANNEN_2)).build()
+        )
+        sedSendtHendelseRepository.saveAndFlush(
+            SedSendtHendelse.builder().sedHendelse(sedHendelse("1002", "SED-1002-D", navBruker = UTENLANDSK_PIN)).build()
+        )
+
+        innsynService.hentInnsynForPerson(setOf(FNR, DNR), setOf(ARKIVSAKSNUMMER)).omUttrekket.andrePersoner shouldContainExactly listOf(
+            AnnenPerson(ANNEN, listOf(Forekomst("1006", Identfelt.IDENTIFISERING))),
+            AnnenPerson(UTENLANDSK_PIN, listOf(Forekomst("1002", Identfelt.NAV_BRUKER))),
+            AnnenPerson(ANNEN_2, listOf(Forekomst("1002", Identfelt.NAV_BRUKER))),
+        )
+    }
+
+    @Test
+    fun `andrePersoner lister utenlandsk ident i mottatte SED-er, men aldri personens egne identer`() {
+        sedMottattHendelseRepository.saveAndFlush(
+            SedMottattHendelse.builder().sedHendelse(sedHendelse("1003", "SED-1003-B", navBruker = UTENLANDSK_PIN)).build()
+        )
+        sedMottattHendelseRepository.saveAndFlush(
+            SedMottattHendelse.builder().sedHendelse(sedHendelse("1003", "SED-1003-C", navBruker = "258684 10186")).build()
+        )
+        sedSendtHendelseRepository.saveAndFlush(
+            SedSendtHendelse.builder().sedHendelse(sedHendelse("1003", "SED-1003-D", navBruker = "648686-10091")).build()
+        )
+
+        innsynService.hentInnsynForPerson(setOf(FNR, DNR), setOf(ARKIVSAKSNUMMER)).omUttrekket.andrePersoner shouldContainExactly listOf(
+            AnnenPerson(ANNEN, listOf(Forekomst("1006", Identfelt.IDENTIFISERING))),
+            AnnenPerson(UTENLANDSK_PIN, listOf(Forekomst("1003", Identfelt.NAV_BRUKER))),
+        )
+    }
+
+    @Test
+    fun `begrensningen om andre personer sier hva andrePersoner inneholder`() {
+        val tekst = innsynService.hentInnsynForPerson(setOf(FNR), emptySet()).omUttrekket.begrensninger.single { "andrePersoner" in it }
+
+        tekst shouldNotContain "fødsels- eller d-num"
+        tekst shouldContain "Identer som RINA-saken er identifisert til, eller som står som bruker i en SED-hendelse, " +
+            "og som ikke var blant identene det ble søkt på, står under andrePersoner"
+        tekst shouldContain "utenlandske identer"
+        tekst shouldContain "personens egne identer hvis de ikke var blant identene det ble søkt på"
     }
 
     @Test
@@ -289,6 +335,8 @@ class InnsynRepositoryTest(
         private const val FNR = "25868410186"
         private const val DNR = "64868610091"
         private const val ANNEN = "06838010049"
+        private const val ANNEN_2 = "30856910039"
+        private const val UTENLANDSK_PIN = "19650828-1234"
         private const val UKJENT = "28826510007"
         private const val ARKIVSAKSNUMMER = 555L
         private val MOTTATT = java.time.LocalDateTime.of(2025, 3, 4, 10, 15, 30)
