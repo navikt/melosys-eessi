@@ -11,7 +11,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.2.0</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>no.nav</groupId>
@@ -35,7 +35,6 @@
         <logstash-encoder.version>8.1</logstash-encoder.version>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
-        <micrometer.version>1.17.2</micrometer.version>
         <micrometer-jvm-extras.version>0.3.0</micrometer-jvm-extras.version>
         <okhttp3.version>5.5.1</okhttp3.version>
         <random-benas.version>3.9.0</random-benas.version>
