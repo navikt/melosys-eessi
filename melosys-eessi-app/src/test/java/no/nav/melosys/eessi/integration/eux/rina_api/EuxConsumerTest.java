@@ -8,7 +8,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-import com.google.common.collect.Maps;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
 import no.nav.melosys.eessi.integration.eux.rina_api.dto.Institusjon;
 import no.nav.melosys.eessi.models.SedType;
@@ -40,6 +39,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
+import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -245,24 +245,6 @@ class EuxConsumerTest {
         assertThat(institusjon).isNotNull();
         assertThat(institusjon.getId()).isEqualTo("LT:123123");
         assertThat(institusjon.getTilegnetBucs().size()).isEqualTo(2);
-    }
-
-    @Test
-    void opprettBucOgSedMedVedlegg_forventString() throws Exception {
-        String buc = "buc", mottaker = "NAV", filtype = "virus.exe", vedlegg = "vedlegg";
-        SED sed = new SED();
-
-        Map<String, String> forventetResultat = Maps.newHashMap();
-        forventetResultat.put("documentId", "123ewq123ewq");
-        forventetResultat.put("caseId", "rewf24");
-        forventetResultat.put("attachmentId", "ffrewf24");
-
-        server.expect(requestTo("/buc/sed/vedlegg?BuCType=" + buc + "&MottakerID=" + mottaker + "&FilType=" + filtype))
-            .andExpect(header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE))
-            .andRespond(withSuccess(euxJsonMapper.writeValueAsString(forventetResultat), MediaType.APPLICATION_JSON));
-
-        Map<String, String> resultat = euxConsumer.opprettBucOgSedMedVedlegg(buc, mottaker, filtype, sed, vedlegg.getBytes());
-        assertThat(resultat).isEqualTo(forventetResultat);
     }
 
     @Test
@@ -578,19 +560,18 @@ class EuxConsumerTest {
     }
 
     @Test
-    void leggTilVedlegg_forventId() {
-        final String id = "123";
-        final String dokumentId = "123321";
-        final String filtype = "virus.exe";
-        final String filNavn = "filnavn123";
-
+    void leggTilVedlegg_senderMultipartMedNormalisertFilnavn() {
+        var vedlegg = new SedVedlegg("søknad.pdf", "%PDF-1.7".getBytes());
         final String forventetRetur = "546327ghrjek";
 
-        server.expect(requestTo("/buc/" + id + "/sed/" + dokumentId + "/vedleggJson"))
-            .andExpect(header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE))
+        server.expect(requestTo("/buc/123/sed/123321/vedlegg?Filnavn=soeknad.pdf&Filtype=pdf&synkron=true"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+            .andExpect(request -> assertThat(((MockClientHttpRequest) request).getBodyAsString())
+                .contains("name=\"file\"; filename=\"soeknad.pdf\"", "%PDF-1.7"))
             .andRespond(withSuccess(forventetRetur, MediaType.APPLICATION_JSON));
 
-        String resultat = euxConsumer.leggTilVedlegg(id, dokumentId, filtype, new SedVedlegg(filNavn, "vedlegg".getBytes()));
+        String resultat = euxConsumer.leggTilVedlegg("123", "123321", "pdf", vedlegg);
         assertThat(resultat).isEqualTo(forventetRetur);
     }
 
