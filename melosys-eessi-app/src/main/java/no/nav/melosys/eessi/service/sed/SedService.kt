@@ -189,8 +189,9 @@ class SedService(
         gsakSaksnummer: Long,
         mottakerIder: List<String>
     ): OpprettBucOgSedResponse {
+        val feilmelding = "opprettEllerOppdaterBucOgSed feilet"
         if (request.oppdaterEksisterende && request.bucType.meddelerLovvalg()) {
-            val oppdatert = executeWithSedLogging("Feil ved oppdatering av SED", request.sedDataDto, sed) {
+            val oppdatert = executeWithSedLogging(feilmelding, request.sedDataDto, sed) {
                 oppdaterSedHvisMulig(sed, gsakSaksnummer, request.bucType)
             }
             if (oppdatert != null) return oppdatert
@@ -199,7 +200,7 @@ class SedService(
         val vedlegg = request.vedlegg.map {
             SedVedlegg(it.tittel, safConsumer.hentDokument(it.journalpostId, it.dokumentId))
         }
-        return executeWithSedLogging("Feil ved opprettelse av BUC og SED", request.sedDataDto, sed) {
+        return executeWithSedLogging(feilmelding, request.sedDataDto, sed) {
             opprettOgLagreSaksrelasjon(sed, vedlegg, request.bucType, gsakSaksnummer, mottakerIder)
         }
     }

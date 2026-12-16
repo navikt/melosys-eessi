@@ -122,7 +122,7 @@ public class EuxConsumer implements RestConsumer {
     }
 
     public String leggTilVedlegg(String rinaSaksnummer, String dokumentId, String filtype, SedVedlegg vedlegg) {
-        log.info("Legger til vedlegg (multipart) på sak {} og dokument {}", rinaSaksnummer, dokumentId);
+        log.info("Legger til vedlegg på sak {} og dokument {}", rinaSaksnummer, dokumentId);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
