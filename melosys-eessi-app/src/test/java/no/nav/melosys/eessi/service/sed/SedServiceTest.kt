@@ -281,7 +281,7 @@ class SedServiceTest {
     }
 
     @Test
-    fun `opprettBucOgSed - Sed eksisterer på Buc, forvent oppdater eksisterende Sed`() {
+    fun `opprettBucOgSed oppdaterer eksisterende SED uten å hente vedlegg fra SAF`() {
         val gsakSaksnummer = 123L
         val sedDataDto = SedDataStub.getStub().apply { this.gsakSaksnummer = gsakSaksnummer }
 
@@ -318,15 +318,34 @@ class SedServiceTest {
             OpprettBucOgSedDtoV2(
                 bucType = BucType.LA_BUC_02,
                 sedDataDto = sedDataDto,
-                vedlegg = emptyList(),
+                vedlegg = listOf(VedleggReferanse("123", "456", "vedlegg")),
                 sendAutomatisk = true,
                 oppdaterEksisterende = true
             )
         )
 
         verify { euxService.oppdaterSed(eq(RINA_ID), eq("docid321"), any()) }
+        verify(exactly = 0) { safConsumer.hentDokument(any(), any()) }
         verify(exactly = 0) { euxService.opprettBucOgSed(any(), any(), any(), any()) }
         verify { euxService.sendSed(any(), any(), any()) }
+    }
+
+    @Test
+    fun `opprettBucOgSed oppretter ikke BUC når henting av andre vedlegg feiler`() {
+        val request = OpprettBucOgSedDtoV2(
+            bucType = BucType.LA_BUC_01,
+            sedDataDto = SedDataStub.getStub(),
+            vedlegg = listOf(VedleggReferanse("123", "1", "første"), VedleggReferanse("123", "2", "andre")),
+            sendAutomatisk = true
+        )
+        val feil = IntegrationException("Feil fra SAF")
+        every { safConsumer.hentDokument("123", "1") } returns byteArrayOf(1)
+        every { safConsumer.hentDokument("123", "2") } throws feil
+
+        shouldThrow<IntegrationException> { sendSedService.opprettBucOgSed(request) } shouldBe feil
+
+        verify(exactly = 1) { safConsumer.hentDokument("123", "1") }
+        verify(exactly = 0) { euxService.opprettBucOgSed(any(), any(), any(), any()) }
     }
 
     @Test

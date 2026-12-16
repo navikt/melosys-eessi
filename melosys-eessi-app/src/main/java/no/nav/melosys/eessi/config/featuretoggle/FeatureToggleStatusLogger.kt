@@ -14,15 +14,11 @@ class FeatureToggleStatusLogger(private val unleash: Unleash) {
 
     @EventListener(ApplicationReadyEvent::class)
     fun logToggleStatus() {
-        log.info { "=== Feature Toggle Status ved oppstart ===" }
-
         try {
             val toggles = getToggleNamesFromClass()
+            if (toggles.isEmpty()) return
 
-            if (toggles.isEmpty()) {
-                log.warn { "Ingen feature toggles funnet i ToggleName-klassen" }
-                return
-            }
+            log.info { "=== Feature Toggle Status ved oppstart ===" }
 
             toggles.forEach { (fieldName, toggleName) ->
                 val enabled = try {

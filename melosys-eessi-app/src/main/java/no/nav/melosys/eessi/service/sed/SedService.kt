@@ -45,32 +45,12 @@ class SedService(
     ): BucOgSedOpprettetDto {
         val gsakSaksnummer = opprettBucOgSedDtoV2.sedDataDto.gsakSaksnummer
             ?: throw MappingException("GsakId er påkrevd!")
-        val vedlegg = opprettBucOgSedDtoV2.vedlegg.map {
-            SedVedlegg(
-                tittel = it.tittel,
-                innhold = safConsumer.hentDokument(
-                    it.journalpostId,
-                    it.dokumentId,
-                ),
-            )
-        }
         log.info("Oppretter buc og sed, gsakSaksnummer: {}", gsakSaksnummer)
         val mottakere = opprettBucOgSedDtoV2.sedDataDto.mottakerIder
         val sedType = opprettBucOgSedDtoV2.bucType.hentFørsteLovligeSed()
         val sed = sedMapperFactory.mapTilSed(sedType, opprettBucOgSedDtoV2.sedDataDto)
         validerMottakerInstitusjoner(opprettBucOgSedDtoV2.bucType, mottakere!!)
-        val response = executeWithSedLogging(
-            "opprettEllerOppdaterBucOgSed feilet", opprettBucOgSedDtoV2.sedDataDto, sed
-        ) {
-            opprettEllerOppdaterBucOgSed(
-                sed,
-                vedlegg,
-                opprettBucOgSedDtoV2.bucType,
-                gsakSaksnummer,
-                opprettBucOgSedDtoV2.sedDataDto.mottakerIder!!,
-                opprettBucOgSedDtoV2.oppdaterEksisterende
-            )
-        }
+        val response = opprettEllerOppdaterBucOgSed(opprettBucOgSedDtoV2, sed, gsakSaksnummer, mottakere)
         if (opprettBucOgSedDtoV2.sedDataDto.bruker.harSensitiveOpplysninger) {
             euxService.settSakSensitiv(response.rinaSaksnummer!!)
         }
@@ -204,41 +184,43 @@ class SedService(
     }
 
     private fun opprettEllerOppdaterBucOgSed(
+        request: OpprettBucOgSedDtoV2,
         sed: SED,
-        vedlegg: Collection<SedVedlegg>,
-        bucType: BucType,
         gsakSaksnummer: Long,
-        mottakerIder: List<String>,
-        forsøkOppdaterEksisterende: Boolean
+        mottakerIder: List<String>
     ): OpprettBucOgSedResponse {
-        if (forsøkOppdaterEksisterende && bucType.meddelerLovvalg()) {
-            val eksisterendeSak =
-                finnAapenEksisterendeSak(saksrelasjonService.finnVedGsakSaksnummerOgBucType(gsakSaksnummer, bucType))
-            if (eksisterendeSak.isPresent && eksisterendeSak.get().erÅpen()) {
-                val buc = eksisterendeSak.get()
-                val document = buc.finnDokumentVedSedType(sed.sedType!!)
-                if (document != null && buc.sedKanOppdateres(document.id!!)) {
-                    val rinaSaksnummer = buc.id
-                    val dokumentId = document.id
-                    verifiserSedVersjonErBucVersjon(buc, sed)
-                    log.info("SED {} på rinasak {} oppdateres", dokumentId, rinaSaksnummer)
-                    euxService.oppdaterSed(rinaSaksnummer, dokumentId, sed)
-                    return OpprettBucOgSedResponse(rinaSaksnummer, dokumentId)
-                }
+        if (request.oppdaterEksisterende && request.bucType.meddelerLovvalg()) {
+            val oppdatert = executeWithSedLogging("Feil ved oppdatering av SED", request.sedDataDto, sed) {
+                oppdaterSedHvisMulig(sed, gsakSaksnummer, request.bucType)
             }
+            if (oppdatert != null) return oppdatert
         }
-        return opprettOgLagreSaksrelasjon(sed, vedlegg, bucType, gsakSaksnummer, mottakerIder)
+
+        val vedlegg = request.vedlegg.map {
+            SedVedlegg(it.tittel, safConsumer.hentDokument(it.journalpostId, it.dokumentId))
+        }
+        return executeWithSedLogging("Feil ved opprettelse av BUC og SED", request.sedDataDto, sed) {
+            opprettOgLagreSaksrelasjon(sed, vedlegg, request.bucType, gsakSaksnummer, mottakerIder)
+        }
     }
 
-    private fun finnAapenEksisterendeSak(eksisterendeSaker: List<FagsakRinasakKobling>): Optional<BUC> {
-        for (fagsakRinasakKobling in eksisterendeSaker) {
-            val buc = euxService.finnBUC(fagsakRinasakKobling.rinaSaksnummer)
-            if (buc.isPresent && buc.get().erÅpen()) {
-                return buc
-            }
-        }
-        return Optional.empty()
+    private fun oppdaterSedHvisMulig(sed: SED, gsakSaksnummer: Long, bucType: BucType): OpprettBucOgSedResponse? {
+        val koblinger = saksrelasjonService.finnVedGsakSaksnummerOgBucType(gsakSaksnummer, bucType)
+        val buc = finnAapenEksisterendeSak(koblinger) ?: return null
+        val dokument = buc.finnDokumentVedSedType(sed.sedType!!) ?: return null
+        val dokumentId = dokument.id!!
+        if (!buc.sedKanOppdateres(dokumentId)) return null
+
+        verifiserSedVersjonErBucVersjon(buc, sed)
+        log.info("SED {} på rinasak {} oppdateres", dokumentId, buc.id)
+        euxService.oppdaterSed(buc.id, dokumentId, sed)
+        return OpprettBucOgSedResponse(buc.id, dokumentId)
     }
+
+    private fun finnAapenEksisterendeSak(eksisterendeSaker: List<FagsakRinasakKobling>): BUC? =
+        eksisterendeSaker.firstNotNullOfOrNull { kobling ->
+            euxService.finnBUC(kobling.rinaSaksnummer).orElse(null)?.takeIf { it.erÅpen() }
+        }
 
     private fun opprettOgLagreSaksrelasjon(
         sed: SED,
